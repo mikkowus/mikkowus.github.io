@@ -3,64 +3,149 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>mikkowus.github.io</title>
+  <title>mikkowus — Paddling &amp; Camping Maps</title>
+  <meta name="description" content="NY paddle planner with live USGS gauges and wind, plus campsite maps for PA, MD, VA, WV and the GAP + C&amp;O trail." />
   <style>
+    :root {
+      --bg: #f3f7fb;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --heading: #0f4c81;
+      --paddle: #dc2626;
+      --camp: #15803d;
+      --code: #2563eb;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a;
+        --card: #1e293b;
+        --text: #e2e8f0;
+        --muted: #94a3b8;
+        --border: #334155;
+        --heading: #7dd3fc;
+        --paddle: #f87171;
+        --camp: #4ade80;
+        --code: #60a5fa;
+      }
+    }
+    * { box-sizing: border-box; }
     body {
       margin: 0;
-      min-height: 100vh;
       font-family: system-ui, sans-serif;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: #f3f7fb;
-      color: #1f2937;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
     }
-    .container {
-      max-width: 640px;
-      padding: 32px;
-      background: white;
-      border-radius: 18px;
-      box-shadow: 0 24px 80px rgba(15, 23, 42, 0.12);
-      text-align: center;
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 48px 20px;
     }
+    header { margin-bottom: 32px; }
     h1 {
-      margin: 0 0 16px;
+      margin: 0 0 8px;
       font-size: 2rem;
-      color: #0f4c81;
+      color: var(--heading);
     }
-    p {
-      margin: 0 0 24px;
-      line-height: 1.6;
-      color: #475569;
+    header p { margin: 0; color: var(--muted); }
+    section { margin-bottom: 32px; }
+    h2 {
+      margin: 0 0 12px;
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
     }
-    a.button {
-      display: inline-block;
-      padding: 14px 22px;
-      background: #dc2626;
-      color: white;
+    .links {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .links a {
+      display: block;
+      padding: 14px 16px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 10px;
+      color: inherit;
       text-decoration: none;
-      border-radius: 12px;
-      font-weight: 600;
-      margin-top: 12px;
+      transition: transform 0.1s, box-shadow 0.1s;
     }
-    a.button:hover {
-      background: #0b3a5c;
+    .links a:hover, .links a:focus-visible {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
     }
+    .links strong { display: block; color: var(--accent); }
+    .links span { font-size: 0.9rem; color: var(--muted); }
+    .paddle { --accent: var(--paddle); }
+    .camp { --accent: var(--camp); }
+    .code { --accent: var(--code); }
+    .featured { grid-column: 1 / -1; }
   </style>
 </head>
 <body>
-  <div class="container">
-    <h1>NY Canoe &amp; Paddling Map</h1>
-    <p>Open the Paddle Planner map for NY USGS gauges, paddle spots, canoe launch points, and click-and-inspect wind conditions.</p>
-    <a class="button" href="windy-style-map.html">Paddle Planner</a>
-    <a class="button" href="joescode/" style="background: #2563eb;">Joe's Code</a>
-    <a class="button" href="https://github.com/mikkowus/mikkowus.github.io/tree/main/googlePinsScraperTool" target="_blank" style="background: #2563eb;">Google Pins list ScraperTool</a>
-    <a class="button" href="co-canal-campsites.html" style="background: #15803d;">GAP + C&amp;O Free Campsites</a>
-    <a class="button" href="clarion-river-camping.html" style="background: #15803d;">Clarion River &amp; Millstone Creek Campsites</a>
-    <a class="button" href="pa-state-forest-campsites.html" style="background: #15803d;">PA State Forest Campsites</a>
-    <a class="button" href="west-virginia-campsites.html" style="background: #15803d;">West Virginia Campsites</a>
-    <a class="button" href="virginia-campsites.html" style="background: #15803d;">Virginia Campsites</a>
-    <a class="button" href="maryland-campsites.html" style="background: #15803d;">Maryland Campsites</a>
-  </div>
+  <main>
+    <header>
+      <h1>Paddling &amp; Camping Maps</h1>
+      <p>Tools for planning NY paddling trips and finding campsites around PA, MD, VA and WV.</p>
+    </header>
+
+    <section class="paddle">
+      <h2>Paddling</h2>
+      <div class="links">
+        <a class="featured" href="windy-style-map.html">
+          <strong>Paddle Planner</strong>
+          <span>NY USGS gauges, paddle spots, canoe launch points and click-anywhere wind conditions.</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="camp">
+      <h2>Campsites</h2>
+      <div class="links">
+        <a href="co-canal-campsites.html">
+          <strong>GAP + C&amp;O</strong>
+          <span>Free campsites along the trail</span>
+        </a>
+        <a href="clarion-river-camping.html">
+          <strong>Clarion River &amp; Millstone Creek</strong>
+          <span>Designated campsites and launches</span>
+        </a>
+        <a href="pa-state-forest-campsites.html">
+          <strong>PA State Forests</strong>
+          <span>DCNR state forest campsites</span>
+        </a>
+        <a href="maryland-campsites.html">
+          <strong>Maryland</strong>
+          <span>Campgrounds map</span>
+        </a>
+        <a href="virginia-campsites.html">
+          <strong>Virginia</strong>
+          <span>Campgrounds map</span>
+        </a>
+        <a href="west-virginia-campsites.html">
+          <strong>West Virginia</strong>
+          <span>Campgrounds map</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="code">
+      <h2>Code &amp; Tools</h2>
+      <div class="links">
+        <a href="joescode/">
+          <strong>Joe's Code</strong>
+          <span>Test hub for in-progress map features</span>
+        </a>
+        <a href="https://github.com/mikkowus/mikkowus.github.io/tree/main/googlePinsScraperTool" target="_blank" rel="noopener">
+          <strong>Google Pins Scraper Tool</strong>
+          <span>Convert Google Maps pin lists to coordinates (GitHub)</span>
+        </a>
+      </div>
+    </section>
+  </main>
 </body>
 </html>
