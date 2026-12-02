@@ -34,9 +34,18 @@ overlaid on a Leaflet map. No build step — the HTML files are served as-is.
 is an older, superseded export kept for historical reference — see
 `scripts/README.md`.
 
-**USGS gauge fallback** (`usgs-ny-sites.json`, used when the live USGS API is
-unreachable): generated from `usgs_ny.rdb` by `scripts/parse_usgs_rdb.py`.
-Re-download the `.rdb` and re-run that script to refresh it.
+**USGS gauges**: live gauge locations and heights come from the USGS Water
+Data API (`api.waterdata.usgs.gov`, `latest-continuous` collection, gage
+height 00065). One request loads every NY stream gauge with its newest
+reading; popups reuse those readings for 15 minutes. The old
+`waterservices.usgs.gov` feed, which USGS retires in early 2027, is kept only
+as a fallback and can be deleted once it stops answering (the `*Legacy`
+functions in `shared.js` and `windy-style-map.html`).
+
+**USGS gauge fallback** (`usgs-ny-sites.json`, used when both USGS feeds are
+unreachable, and for gauge names on the map): generated from `usgs_ny.rdb` by
+`scripts/parse_usgs_rdb.py`. Re-download the `.rdb` and re-run that script to
+refresh it.
 
 **Canoe launch points** (`launch-points.geojson`, loaded by
 `windy-style-map.html`): a hand-curated (not scraped) list of known-good canoe
