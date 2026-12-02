@@ -3,3 +3,8 @@
 __pycache__/
 *.pyc
 .DS_Store
+
+# Personal activity data pulled from Garmin (scripts/garmin_pull.py). Never commit it.
+garmin-activities.json
+garmin-gpx/
+*_summarizedActivities.json

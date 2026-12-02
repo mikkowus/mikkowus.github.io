@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Paddle Training Map</title>
+  <meta name="description" content="Map of paddle training spots with a personal session log matched to USGS water levels and weather." />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #f3f7fb; --card: #fff; --text: #1f2937; --muted: #64748b; --border: #e2e8f0;
+      --accent: #0f4c81; --good: #15803d; --off: #b91c1c; --warn: #b45309;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #0f172a; --card: #1e293b; --text: #e2e8f0; --muted: #94a3b8; --border: #334155; --accent: #7dd3fc; --good: #4ade80; --off: #f87171; --warn: #fbbf24; }
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); }
+    body { display: flex; flex-direction: column; }
+    header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--card); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+    header h1 { font-size: 1.05rem; margin: 0 8px 0 0; color: var(--accent); }
+    header a.home { color: var(--muted); text-decoration: none; font-size: 0.9rem; }
+    nav { display: flex; gap: 4px; flex-wrap: wrap; }
+    nav button { border: 1px solid var(--border); background: var(--bg); color: var(--text); padding: 8px 12px; border-radius: 999px; font-size: 0.95rem; cursor: pointer; }
+    nav button.active { background: var(--accent); color: var(--card); border-color: var(--accent); }
+    main { flex: 1; position: relative; min-height: 0; }
+    .view { position: absolute; inset: 0; overflow: auto; display: none; }
+    .view.active { display: block; }
+    #map { position: absolute; inset: 0; }
+    .panel { max-width: 760px; margin: 0 auto; padding: 16px 14px 48px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+    .card h2 { margin: 0 0 10px; font-size: 1rem; }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin: 10px 0 4px; }
+    input, select, textarea { width: 100%; padding: 10px; font-size: 1rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); }
+    textarea { min-height: 70px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .row > * { flex: 1 1 140px; }
+    button.btn { padding: 10px 14px; font-size: 0.95rem; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: var(--card); cursor: pointer; margin-top: 10px; }
+    button.btn.secondary { background: transparent; color: var(--accent); }
+    button.btn.danger { border-color: var(--off); background: transparent; color: var(--off); }
+    button.btn:disabled { opacity: 0.5; cursor: default; }
+    .stars { display: flex; gap: 6px; }
+    .stars button { flex: 1; padding: 10px 0; font-size: 1.1rem; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); cursor: pointer; }
+    .stars button.on { background: var(--accent); color: var(--card); border-color: var(--accent); }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+    .msg { margin-top: 8px; font-size: 0.9rem; }
+    .session { border-top: 1px solid var(--border); padding: 10px 0; }
+    .session:first-child { border-top: none; }
+    .session .top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+    .session .cond { font-size: 0.88rem; color: var(--muted); margin-top: 2px; }
+    .session .actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+    .session .actions select { width: auto; padding: 6px; font-size: 0.9rem; }
+    .session .actions button { padding: 6px 10px; font-size: 0.85rem; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); cursor: pointer; }
+    .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 0.8rem; border: 1px solid var(--border); }
+    .good { color: var(--good); } .off { color: var(--off); } .warn { color: var(--warn); }
+    .legend { position: absolute; z-index: 500; bottom: 18px; left: 10px; background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; font-size: 0.8rem; max-width: 60vw; }
+    .legend span { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+    .leaflet-popup-content { font-size: 0.9rem; }
+    .leaflet-popup-content button { margin: 6px 6px 0 0; padding: 6px 10px; border-radius: 6px; border: 1px solid #0f4c81; background: #0f4c81; color: #fff; cursor: pointer; }
+    .leaflet-popup-content button.ghost { background: #fff; color: #0f4c81; }
+    details summary { cursor: pointer; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="home" href="index.html">← Home</a>
+    <h1>Paddle Training Map</h1>
+    <nav>
+      <button data-view="map" class="active">Map</button>
+      <button data-view="log">Log a session</button>
+      <button data-view="sessions">History</button>
+      <button data-view="data">Import / export</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="view active" id="view-map">
+      <div id="map"></div>
+      <div class="legend" id="legend">
+        <div><span style="background:#15803d"></span>Your spot, avg 4+ <span style="background:#b45309;margin-left:6px"></span>3 <span style="background:#b91c1c;margin-left:6px"></span>1–2 <span style="background:#64748b;margin-left:6px"></span>unrated</div>
+        <div class="muted" id="legend-count"></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-log">
+      <div class="panel">
+        <div class="card">
+          <h2>Log a session</h2>
+          <label for="log-spot">Spot</label>
+          <select id="log-spot"></select>
+          <div class="row">
+            <button class="btn secondary" id="log-here" type="button">Use my location</button>
+            <button class="btn secondary" id="log-pick" type="button">Pick on the map</button>
+          </div>
+          <div class="muted" id="log-point"></div>
+          <div class="row">
+            <div><label for="log-start">Started</label><input id="log-start" type="datetime-local" /></div>
+            <div><label for="log-dur">Minutes on the water</label><input id="log-dur" type="number" min="0" inputmode="numeric" placeholder="60" /></div>
+            <div><label for="log-dist">Distance (km)</label><input id="log-dist" type="number" min="0" step="0.1" inputmode="decimal" /></div>
+          </div>
+          <label>How good was it to train here?</label>
+          <div class="stars" id="log-rating">
+            <button type="button" data-r="1">1</button><button type="button" data-r="2">2</button><button type="button" data-r="3">3</button><button type="button" data-r="4">4</button><button type="button" data-r="5">5</button>
+          </div>
+          <div class="muted">1 = not worth it (too high, too low, too windy), 5 = ideal training water.</div>
+          <label for="log-notes">Notes</label>
+          <textarea id="log-notes" placeholder="Current, wind on the open stretch, wood in the river, who you paddled with…"></textarea>
+          <button class="btn" id="log-save" type="button">Save session</button>
+          <div class="msg" id="log-msg"></div>
+          <p class="muted">Saving looks up the gauge height and wind for the time you paddled. Your log stays in this browser; use Import / export to back it up.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-sessions">
+      <div class="panel">
+        <div class="card">
+          <h2>Your spots</h2>
+          <div id="spot-list" class="muted">No sessions yet.</div>
+        </div>
+        <div class="card">
+          <h2>Sessions</h2>
+          <div class="row">
+            <select id="filter-spot"><option value="">All spots</option></select>
+            <select id="filter-rating"><option value="">Any rating</option><option value="unrated">Unrated</option><option value="good">4–5</option><option value="bad">1–2</option></select>
+          </div>
+          <button class="btn secondary" id="fill-all" type="button">Look up missing conditions</button>
+          <div class="msg" id="fill-msg"></div>
+          <div id="session-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-data">
+      <div class="panel">
+        <div class="card">
+          <h2>Import from Garmin Connect</h2>
+          <p class="muted">Best: request your full export in Garmin Connect on a computer (Account → Data Management → Export Your Data). Garmin emails a zip, usually within a day or two. Unzip it and pick the file ending in <code>summarizedActivities.json</code> inside <code>DI_CONNECT/DI-Connect-Fitness</code>.</p>
+          <p class="muted">Or pick single activities exported as GPX or TCX (Strava's bulk export works too: its <code>.gpx</code> and <code>.gpx.gz</code> files).</p>
+          <label for="imp-files">Garmin JSON, GPX, TCX or CSV files</label>
+          <input id="imp-files" type="file" multiple accept=".json,.gpx,.tcx,.gz,.csv" />
+          <label><input type="checkbox" id="imp-paddle-only" checked style="width:auto" /> Only paddling activities (kayak, canoe, SUP, rowing)</label>
+          <button class="btn" id="imp-go" type="button">Import</button>
+          <div class="msg" id="imp-msg"></div>
+        </div>
+        <div class="card">
+          <h2>Back up or move your log</h2>
+          <div class="row">
+            <button class="btn" id="exp-csv" type="button">Download CSV</button>
+            <button class="btn secondary" id="exp-json" type="button">Download full backup</button>
+          </div>
+          <label for="restore-file">Restore a full backup (.json)</label>
+          <input id="restore-file" type="file" accept=".json" />
+          <div class="msg" id="exp-msg"></div>
+        </div>
+        <div class="card">
+          <details>
+            <summary>Settings</summary>
+            <label for="usgs-key">USGS API key (optional, raises the gauge lookup limit)</label>
+            <input id="usgs-key" type="text" autocomplete="off" placeholder="Leave blank to use the free shared limit" />
+            <p class="muted">Free from USGS's Water Data API sign-up page. It is kept only in this browser.</p>
+            <button class="btn secondary" id="save-settings" type="button">Save settings</button>
+            <button class="btn danger" id="clear-all" type="button">Delete my whole log from this browser</button>
+            <div class="msg" id="settings-msg"></div>
+          </details>
+        </div>
+        <p class="muted">Gauge history: USGS Water Data API. Weather history: Open-Meteo (archive and recent forecast data). Spots: your saved paddle spots and curated launches.</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+  <script src="training-log.js"></script>
+  <script>
+  (function () {
+    'use strict';
+    const T = window.TrainingLog;
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    // ------------------------------------------------------------------
+    // State
+    // ------------------------------------------------------------------
+    let log = load();
+    let knownSpots = []; // curated launches first (they carry gauges), then saved spots
+    let gauges = [];
+    let pickedPoint = null;
+    let pickMode = false;
+    let rating = null;
+
+    function load() {
+      try { return T.normalizeLog(JSON.parse(localStorage.getItem(T.STORAGE_KEY) || 'null')); } catch (e) { return T.emptyLog(); }
+    }
+    function save() {
+      localStorage.setItem(T.STORAGE_KEY, JSON.stringify(log));
+    }
+
+    // ------------------------------------------------------------------
+    // Tabs
+    // ------------------------------------------------------------------
+    function show(view) {
+      document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+      document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${view}`));
+      if (view === 'map') setTimeout(() => map.invalidateSize(), 50);
+      if (view === 'sessions') renderSessions();
+    }
+    document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
+
+    // ------------------------------------------------------------------
+    // Map
+    // ------------------------------------------------------------------
+    const map = L.map('map', { zoomControl: true }).setView([42.6, -76.3], 9);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 18, attribution: '&copy; OpenStreetMap contributors',
+    }).addTo(map);
+    const launchLayer = L.layerGroup().addTo(map);
+    const savedLayer = L.layerGroup();
+    const mySpotLayer = L.layerGroup().addTo(map);
+    let heatLayer = L.heatLayer([], { radius: 28, blur: 22, maxZoom: 13, minOpacity: 0.35 }).addTo(map);
+    L.control.layers(null, {
+      'Your spots (rated)': mySpotLayer,
+      'Training heat map': heatLayer,
+      'Curated launches': launchLayer,
+      'Saved paddle spots': savedLayer,
+    }, { collapsed: true }).addTo(map);
+
+    function ratingColor(avg) {
+      if (avg == null) return '#64748b';
+      if (avg >= 4) return '#15803d';
+      if (avg >= 3) return '#b45309';
+      return '#b91c1c';
+    }
+
+    function sessionsAt(spotId) { return log.sessions.filter((s) => s.spotId === spotId); }
+
+    function summaryHtml(sum) {
+      const parts = [`${sum.count} session${sum.count === 1 ? '' : 's'}`];
+      if (sum.avgRating != null) parts.push(`avg ${sum.avgRating}/5 (${sum.rated} rated)`);
+      let html = `<div>${parts.join(' · ')}</div>`;
+      if (sum.goodGauge) html += `<div>Good days: gauge ${sum.goodGauge.min.toFixed(2)}–${sum.goodGauge.max.toFixed(2)} ft</div>`;
+      if (sum.goodWind) html += `<div>Good days: wind ${Math.round(sum.goodWind.min)}–${Math.round(sum.goodWind.max)} mph</div>`;
+      if (sum.badGauge) html += `<div>Poor days: gauge ${sum.badGauge.min.toFixed(2)}–${sum.badGauge.max.toFixed(2)} ft</div>`;
+      return html;
+    }
+
+    function knownPopup(spot) {
+      return `<strong>${esc(spot.name)}</strong>`
+        + (spot.note ? `<div>${esc(spot.note)}</div>` : '')
+        + (spot.gauge ? `<div>Gauge: USGS ${esc(spot.gauge)}</div>` : '')
+        + `<div><button data-act="log-known" data-id="${esc(spot.id)}">Log a session here</button></div>`;
+    }
+
+    function renderMySpots() {
+      mySpotLayer.clearLayers();
+      const heat = [];
+      log.spots.forEach((spot) => {
+        const list = sessionsAt(spot.id);
+        if (!list.length) return;
+        const sum = T.spotSummary(list);
+        const marker = L.circleMarker([spot.lat, spot.lon], {
+          radius: Math.min(16, 6 + Math.sqrt(list.length) * 2), color: '#fff', weight: 2,
+          fillColor: ratingColor(sum.avgRating), fillOpacity: 0.9,
+        });
+        marker.bindPopup(() => `<strong>${esc(spot.name)}</strong>${summaryHtml(sum)}`
+          + `<div>Gauge: ${spot.gauge ? `USGS ${esc(spot.gauge)}${spot.gaugeAuto ? ' (nearest, check it)' : ''}` : 'none set'}</div>`
+          + `<div id="now-${esc(spot.id)}"></div>`
+          + `<div><button data-act="log-mine" data-id="${esc(spot.id)}">Log a session</button>`
+          + `<button class="ghost" data-act="now" data-id="${esc(spot.id)}">Is it good now?</button></div>`);
+        marker.addTo(mySpotLayer);
+        list.forEach((s) => {
+          const w = s.rating == null ? 0.5 : s.rating / 5;
+          heat.push([s.lat ?? spot.lat, s.lon ?? spot.lon, w]);
+        });
+      });
+      heatLayer.setLatLngs(heat);
+      $('legend-count').textContent = `${log.sessions.length} sessions at ${new Set(log.sessions.map((s) => s.spotId)).size} spots`;
+    }
+
+    map.on('popupopen', (e) => {
+      const el = e.popup.getElement();
+      el.querySelectorAll('button[data-act]').forEach((b) => b.addEventListener('click', () => {
+        const id = b.dataset.id;
+        if (b.dataset.act === 'log-known') startLogAt(knownSpots.find((s) => s.id === id));
+        if (b.dataset.act === 'log-mine') startLogAt(log.spots.find((s) => s.id === id));
+        if (b.dataset.act === 'now') checkNow(id, el.querySelector(`#now-${CSS.escape(id)}`));
+      }));
+    });
+
+    map.on('click', (e) => {
+      if (!pickMode) return;
+      pickMode = false;
+      pickedPoint = { lat: e.latlng.lat, lon: e.latlng.lng };
+      $('log-spot').value = '__point';
+      $('log-point').textContent = `Picked ${pickedPoint.lat.toFixed(5)}, ${pickedPoint.lon.toFixed(5)}`;
+      show('log');
+    });
+
+    // ------------------------------------------------------------------
+    // Known spots: curated launches and saved paddle spots
+    // ------------------------------------------------------------------
+    async function loadKnown() {
+      const curated = [];
+      for (const path of ['launch-points.geojson', 'joescode/launch-points.geojson']) {
+        try {
+          const res = await fetch(path);
+          if (!res.ok) continue;
+          const gj = await res.json();
+          (gj.features || []).forEach((f) => {
+            const [lon, lat] = f.geometry?.coordinates || [];
+            const p = f.properties || {};
+            if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+            curated.push({ id: `launch-${p.id || T.slug(p.name)}`, name: p.name || 'Launch', lat, lon, gauge: p.nearest_gauge_site_no || '', note: p.parking_notes || p.description || '', source: 'curated' });
+          });
+          break;
+        } catch (e) { /* try next */ }
+      }
+      const saved = [];
+      try {
+        const res = await fetch('paddlespots_coordinates.csv');
+        if (res.ok) {
+          const rows = T.parseCsv((await res.text()).replace(/^﻿/, ''));
+          const head = rows[0].map((h) => h.trim().toLowerCase());
+          const iN = head.indexOf('name'); const iNo = head.indexOf('notes');
+          const iLa = head.indexOf('latitude'); const iLo = head.indexOf('longitude');
+          rows.slice(1).forEach((r, i) => {
+            const lat = Number(r[iLa]); const lon = Number(r[iLo]);
+            if (!Number.isFinite(lat) || !Number.isFinite(lon) || (lat === 0 && lon === 0)) return;
+            const name = (r[iN] || '').trim() || `Saved spot ${i + 1}`;
+            saved.push({ id: `saved-${T.slug(name)}-${i}`, name, lat, lon, gauge: '', note: (r[iNo] || '').trim(), source: 'saved' });
+          });
+        }
+      } catch (e) { console.warn('Could not load saved paddle spots', e); }
+      try {
+        const res = await fetch('usgs-ny-sites.json');
+        if (res.ok) gauges = await res.json();
+      } catch (e) { console.warn('Could not load gauge list', e); }
+
+      knownSpots = curated.concat(saved);
+      curated.forEach((s) => L.marker([s.lat, s.lon], { title: s.name }).bindPopup(() => knownPopup(s)).addTo(launchLayer));
+      saved.forEach((s) => L.circleMarker([s.lat, s.lon], { radius: 5, color: '#2563eb', weight: 1, fillOpacity: 0.6 }).bindPopup(() => knownPopup(s)).addTo(savedLayer));
+      fillSpotSelect();
+    }
+
+    // ------------------------------------------------------------------
+    // Logging a session
+    // ------------------------------------------------------------------
+    function fillSpotSelect() {
+      const sel = $('log-spot');
+      const keep = sel.value;
+      const mine = log.spots.filter((s) => sessionsAt(s.id).length).sort((a, b) => sessionsAt(b.id).length - sessionsAt(a.id).length);
+      const mineIds = new Set(mine.map((s) => s.id));
+      const opt = (s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`;
+      sel.innerHTML = '<option value="__point">My location / picked point</option>'
+        + (mine.length ? `<optgroup label="Your spots">${mine.map(opt).join('')}</optgroup>` : '')
+        + `<optgroup label="Curated launches">${knownSpots.filter((s) => s.source === 'curated' && !mineIds.has(s.id)).map(opt).join('')}</optgroup>`
+        + `<optgroup label="Saved paddle spots">${knownSpots.filter((s) => s.source === 'saved' && !mineIds.has(s.id)).sort((a, b) => a.name.localeCompare(b.name)).map(opt).join('')}</optgroup>`;
+      if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep;
+      else if (mine.length) sel.value = mine[0].id;
+      else if (knownSpots.length) sel.value = knownSpots[0].id;
+    }
+
+    function localInputValue(ms) {
+      const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60000);
+      return d.toISOString().slice(0, 16);
+    }
+
+    function resetLogForm() {
+      $('log-start').value = localInputValue(Date.now() - 60 * 60000);
+      $('log-dur').value = '';
+      $('log-dist').value = '';
+      $('log-notes').value = '';
+      rating = null;
+      document.querySelectorAll('#log-rating button').forEach((b) => b.classList.remove('on'));
+    }
+
+    function startLogAt(spot) {
+      if (!spot) return;
+      fillSpotSelect();
+      $('log-spot').value = spot.id;
+      $('log-point').textContent = '';
+      show('log');
+    }
+
+    document.querySelectorAll('#log-rating button').forEach((b) => b.addEventListener('click', () => {
+      rating = Number(b.dataset.r);
+      document.querySelectorAll('#log-rating button').forEach((x) => x.classList.toggle('on', x === b));
+    }));
+
+    $('log-here').addEventListener('click', () => {
+      if (!navigator.geolocation) { $('log-point').textContent = 'This browser cannot share its location.'; return; }
+      $('log-point').textContent = 'Finding you…';
+      navigator.geolocation.getCurrentPosition((pos) => {
+        pickedPoint = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+        const near = T.nearestSpot(log.spots.concat(knownSpots), pickedPoint.lat, pickedPoint.lon, T.SPOT_MATCH_KM);
+        if (near) {
+          fillSpotSelect();
+          const id = near.spot.id;
+          if ([...$('log-spot').options].some((o) => o.value === id)) $('log-spot').value = id;
+          $('log-point').textContent = `You're ${(near.km * 1000).toFixed(0)} m from ${near.spot.name}.`;
+        } else {
+          $('log-spot').value = '__point';
+          $('log-point').textContent = `New spot at ${pickedPoint.lat.toFixed(5)}, ${pickedPoint.lon.toFixed(5)}.`;
+        }
+      }, (err) => { $('log-point').textContent = `Location unavailable: ${err.message}`; }, { enableHighAccuracy: true, timeout: 15000 });
+    });
+
+    $('log-pick').addEventListener('click', () => {
+      pickMode = true;
+      show('map');
+      $('legend-count').textContent = 'Tap the map where you launched.';
+    });
+
+    $('log-save').addEventListener('click', async () => {
+      const msg = $('log-msg');
+      const startMs = new Date($('log-start').value).getTime();
+      if (!Number.isFinite(startMs)) { msg.textContent = 'Add the start time.'; return; }
+      const choice = $('log-spot').value;
+      let lat; let lon;
+      const existing = log.spots.find((s) => s.id === choice);
+      const known = knownSpots.find((s) => s.id === choice);
+      if (choice === '__point') {
+        if (!pickedPoint) { msg.textContent = 'Use your location or pick a point on the map first.'; return; }
+        ({ lat, lon } = pickedPoint);
+      } else if (existing) ({ lat, lon } = existing);
+      else if (known) ({ lat, lon } = known);
+      else { msg.textContent = 'Choose a spot.'; return; }
+
+      const dur = Number($('log-dur').value);
+      const dist = Number($('log-dist').value);
+      const res = T.addActivities(log, [{
+        sourceId: `manual-${startMs}-${lat.toFixed(4)}`, source: 'manual', name: '', type: 'paddling',
+        startMs, durationMin: dur > 0 ? dur : null, distanceKm: dist > 0 ? dist : null, lat, lon,
+      }], existing ? [existing] : knownSpots, gauges, { paddleOnly: false });
+      if (!res.added) { msg.textContent = 'A session at this spot and time is already in your log.'; return; }
+      const s = log.sessions.find((x) => x.sourceId === `manual-${startMs}-${lat.toFixed(4)}`);
+      s.rating = rating;
+      s.notes = $('log-notes').value.trim();
+      save();
+      msg.textContent = 'Saved. Looking up the gauge and weather…';
+      await fillConditions(s, { quiet: false });
+      save();
+      const c = s.cond || {};
+      msg.innerHTML = `Saved. ${esc(condText(c, spotOf(s)))}`;
+      resetLogForm();
+      fillSpotSelect();
+      renderMySpots();
+    });
+
+    // ------------------------------------------------------------------
+    // Conditions lookups
+    // ------------------------------------------------------------------
+    const weatherCache = new Map();
+    let usgsBlockedUntil = 0;
+
+    function spotOf(s) { return log.spots.find((x) => x.id === s.spotId) || {}; }
+
+    async function getJson(url) {
+      const res = await fetch(url);
+      if (res.status === 429) { const e = new Error('rate limited'); e.rateLimited = true; throw e; }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    }
+
+    async function gaugeFor(siteNo, startMs, endMs) {
+      const from = startMs - 60 * 60000;
+      const to = endMs + 60 * 60000;
+      const mid = (startMs + endMs) / 2;
+      const tries = [];
+      if (Date.now() > usgsBlockedUntil) tries.push(['USGS Water Data API', () => getJson(T.usgsContinuousUrl(siteNo, from, to, log.settings.usgsApiKey)), T.parseUsgsContinuous]);
+      tries.push(['USGS WaterServices (old feed)', () => getJson(T.usgsLegacyUrl(siteNo, from, to)), T.parseUsgsLegacyIv]);
+      let lastErr = null;
+      for (const [label, fetcher, parse] of tries) {
+        try {
+          const series = parse(await fetcher());
+          const hit = T.closestValue(series, mid, 90 * 60000);
+          if (hit) return { gaugeFt: hit.v, gaugeTime: new Date(hit.t).toISOString(), gaugeSource: label };
+          return { gaugeFt: null, gaugeSource: `${label}: no reading near that time` };
+        } catch (e) {
+          lastErr = e;
+          if (e.rateLimited) usgsBlockedUntil = Date.now() + 10 * 60000;
+        }
+      }
+      throw lastErr || new Error('gauge lookup failed');
+    }
+
+    async function weatherFor(lat, lon, startMs, endMs) {
+      const mid = (startMs + endMs) / 2;
+      const day = T.isoDate(mid);
+      const key = `${lat.toFixed(2)},${lon.toFixed(2)},${day}`;
+      if (!weatherCache.has(key)) {
+        const { url, source } = T.weatherUrl(lat, lon, day, day, Date.now());
+        weatherCache.set(key, getJson(url).then((json) => ({ json, source })));
+      }
+      const { json, source } = await weatherCache.get(key);
+      const w = T.weatherAt(json, mid);
+      return w ? Object.assign(w, { wxSource: source }) : null;
+    }
+
+    async function fillConditions(s) {
+      const spot = spotOf(s);
+      const startMs = Date.parse(s.start);
+      const endMs = startMs + (s.durationMin || 60) * 60000;
+      const cond = Object.assign({}, s.cond || {});
+      const problems = [];
+      if (spot.gauge && !Number.isFinite(cond.gaugeFt)) {
+        try { Object.assign(cond, await gaugeFor(spot.gauge, startMs, endMs), { gaugeSite: spot.gauge }); } catch (e) { problems.push(`gauge: ${e.message}`); }
+      }
+      if (!Number.isFinite(cond.windMph)) {
+        try { Object.assign(cond, await weatherFor(s.lat ?? spot.lat, s.lon ?? spot.lon, startMs, endMs) || {}); } catch (e) { problems.push(`weather: ${e.message}`); }
+      }
+      cond.checkedAt = new Date().toISOString();
+      if (problems.length) cond.problems = problems; else delete cond.problems;
+      s.cond = cond;
+      return problems;
+    }
+
+    function dirName(deg) {
+      if (!Number.isFinite(deg)) return '';
+      return ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8];
+    }
+
+    function condText(c, spot) {
+      const bits = [];
+      if (Number.isFinite(c.gaugeFt)) bits.push(`gauge ${c.gaugeFt.toFixed(2)} ft`);
+      else if (spot && spot.gauge) bits.push('gauge not found');
+      else bits.push('no gauge set');
+      if (Number.isFinite(c.windMph)) bits.push(`wind ${Math.round(c.windMph)} mph ${dirName(c.windDir)}${Number.isFinite(c.gustMph) ? `, gusts ${Math.round(c.gustMph)}` : ''}`);
+      if (Number.isFinite(c.tempF)) bits.push(`${Math.round(c.tempF)}°F`);
+      if (Number.isFinite(c.precipIn) && c.precipIn > 0) bits.push(`rain ${c.precipIn} in/h`);
+      if (c.problems) bits.push(`(${c.problems.join('; ')})`);
+      return bits.join(' · ');
+    }
+
+    $('fill-all').addEventListener('click', async () => {
+      const btn = $('fill-all');
+      const msg = $('fill-msg');
+      const todo = log.sessions.filter((s) => !s.cond || (!Number.isFinite(s.cond.windMph)) || (spotOf(s).gauge && !Number.isFinite(s.cond.gaugeFt)));
+      if (!todo.length) { msg.textContent = 'Every session already has its conditions.'; return; }
+      btn.disabled = true;
+      let done = 0; let failed = 0;
+      for (const s of todo) {
+        const problems = await fillConditions(s);
+        if (problems.length) failed++;
+        done++;
+        msg.textContent = `Looked up ${done} of ${todo.length}${failed ? `, ${failed} with problems` : ''}…`;
+        if (done % 5 === 0) save();
+        await sleep(1200); // stay well inside the free USGS and Open-Meteo limits
+      }
+      save();
+      btn.disabled = false;
+      msg.textContent = `Done: ${done} looked up${failed ? `, ${failed} still missing something (see each session)` : ''}.`;
+      renderSessions();
+      renderMySpots();
+    });
+
+    async function checkNow(spotId, box) {
+      const spot = log.spots.find((s) => s.id === spotId);
+      if (!spot || !box) return;
+      box.textContent = 'Checking now…';
+      const now = {};
+      try {
+        if (spot.gauge) {
+          const end = Date.now();
+          const g = await gaugeFor(spot.gauge, end - 3 * 3600000, end);
+          now.gaugeFt = g.gaugeFt;
+        }
+      } catch (e) { /* shown as missing below */ }
+      try {
+        const q = new URLSearchParams({ latitude: spot.lat.toFixed(4), longitude: spot.lon.toFixed(4), current: 'wind_speed_10m,wind_gusts_10m,wind_direction_10m,temperature_2m', wind_speed_unit: 'mph', temperature_unit: 'fahrenheit' });
+        const w = await getJson(`https://api.open-meteo.com/v1/forecast?${q}`);
+        now.windMph = w.current?.wind_speed_10m;
+        now.gustMph = w.current?.wind_gusts_10m;
+      } catch (e) { /* shown as missing below */ }
+      const verdict = T.judgeNow(T.spotSummary(sessionsAt(spot.id)), now);
+      const cls = verdict.verdict === 'good' ? 'good' : verdict.verdict === 'off' ? 'off' : 'warn';
+      const label = verdict.verdict === 'good' ? 'Looks like one of your good days' : verdict.verdict === 'off' ? 'Not like your good days' : 'Not enough history yet';
+      box.innerHTML = `<div class="${cls}"><strong>${label}</strong></div>`
+        + `<div>Now: ${Number.isFinite(now.gaugeFt) ? `${now.gaugeFt.toFixed(2)} ft` : 'gauge n/a'} · ${Number.isFinite(now.windMph) ? `${Math.round(now.windMph)} mph, gusts ${Math.round(now.gustMph)}` : 'wind n/a'}</div>`
+        + verdict.reasons.map((r) => `<div class="muted">${esc(r)}</div>`).join('');
+    }
+
+    // ------------------------------------------------------------------
+    // History view
+    // ------------------------------------------------------------------
+    function renderSpotList() {
+      const used = log.spots.filter((s) => sessionsAt(s.id).length);
+      const box = $('spot-list');
+      if (!used.length) { box.textContent = 'No sessions yet.'; return; }
+      box.classList.remove('muted');
+      box.innerHTML = used.map((spot) => {
+        const sum = T.spotSummary(sessionsAt(spot.id));
+        return `<div class="session" data-spot="${esc(spot.id)}">
+          <div class="top"><strong>${esc(spot.name)}</strong><span class="pill" style="color:${ratingColor(sum.avgRating)}">${sum.avgRating ?? '–'}/5</span></div>
+          <div class="cond">${summaryHtml(sum)}</div>
+          <div class="actions">
+            <button data-act="rename">Rename</button>
+            <button data-act="gauge">Gauge: ${spot.gauge ? `USGS ${esc(spot.gauge)}${spot.gaugeAuto ? ' (auto)' : ''}` : 'none'}</button>
+          </div></div>`;
+      }).join('');
+      box.querySelectorAll('[data-spot] button').forEach((b) => b.addEventListener('click', () => {
+        const spot = log.spots.find((s) => s.id === b.closest('[data-spot]').dataset.spot);
+        if (b.dataset.act === 'rename') {
+          const name = prompt('Spot name', spot.name);
+          if (name && name.trim()) spot.name = name.trim();
+        } else {
+          const g = T.nearestGauge(gauges, spot.lat, spot.lon, 40);
+          const hint = g ? ` Nearest: ${g.site_no} ${g.name} (${g.km.toFixed(1)} km).` : '';
+          const val = prompt(`USGS gauge site number for ${spot.name}, or blank for none.${hint}`, spot.gauge || '');
+          if (val === null) return;
+          const site = val.trim();
+          if (site && !/^\d{8,15}$/.test(site)) { alert('A USGS site number is 8 to 15 digits.'); return; }
+          if (site !== spot.gauge) {
+            spot.gauge = site; spot.gaugeAuto = false;
+            sessionsAt(spot.id).forEach((s) => { if (s.cond) { delete s.cond.gaugeFt; delete s.cond.gaugeTime; delete s.cond.gaugeSource; } });
+          }
+        }
+        save(); renderSessions(); renderMySpots(); fillSpotSelect();
+      }));
+    }
+
+    function renderSessions() {
+      renderSpotList();
+      const fs = $('filter-spot');
+      const keep = fs.value;
+      fs.innerHTML = '<option value="">All spots</option>' + log.spots.filter((s) => sessionsAt(s.id).length).map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+      fs.value = keep;
+      const fr = $('filter-rating').value;
+      const list = log.sessions.filter((s) => (!fs.value || s.spotId === fs.value)
+        && (!fr || (fr === 'unrated' ? s.rating == null : fr === 'good' ? s.rating >= 4 : s.rating != null && s.rating <= 2)));
+      const box = $('session-list');
+      if (!list.length) { box.innerHTML = '<p class="muted">Nothing here yet. Log a session or import your Garmin history.</p>'; return; }
+      const shown = list.slice(0, 300);
+      box.innerHTML = shown.map((s) => {
+        const spot = spotOf(s);
+        const when = new Date(s.start).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+        const extra = [s.durationMin ? `${s.durationMin} min` : '', s.distanceKm ? `${s.distanceKm} km` : ''].filter(Boolean).join(', ');
+        const opts = ['', 1, 2, 3, 4, 5].map((r) => `<option value="${r}" ${s.rating === r || (r === '' && s.rating == null) ? 'selected' : ''}>${r === '' ? 'Rate' : `${r}/5`}</option>`).join('');
+        return `<div class="session" data-id="${esc(s.id)}">
+          <div class="top"><strong>${esc(spot.name || 'Unknown spot')}</strong><span class="muted">${esc(when)}</span></div>
+          <div class="cond">${esc(extra)}${extra ? ' · ' : ''}${s.cond ? esc(condText(s.cond, spot)) : 'Conditions not looked up yet'}</div>
+          ${s.notes ? `<div class="cond">${esc(s.notes)}</div>` : ''}
+          <div class="actions"><select data-act="rate">${opts}</select><button data-act="notes">Notes</button><button data-act="redo">Look up again</button><button data-act="del">Delete</button></div>
+        </div>`;
+      }).join('') + (list.length > shown.length ? `<p class="muted">Showing the newest 300 of ${list.length}. Filter by spot to see more.</p>` : '');
+      box.querySelectorAll('.session').forEach((row) => {
+        const s = log.sessions.find((x) => x.id === row.dataset.id);
+        row.querySelector('[data-act="rate"]').addEventListener('change', (e) => {
+          s.rating = e.target.value === '' ? null : Number(e.target.value);
+          save(); renderSpotList(); renderMySpots();
+        });
+        row.querySelector('[data-act="notes"]').addEventListener('click', () => {
+          const n = prompt('Notes', s.notes || '');
+          if (n !== null) { s.notes = n.trim(); save(); renderSessions(); }
+        });
+        row.querySelector('[data-act="redo"]').addEventListener('click', async () => {
+          s.cond = null;
+          row.querySelector('.cond').textContent = 'Looking up…';
+          await fillConditions(s); save(); renderSessions(); renderMySpots();
+        });
+        row.querySelector('[data-act="del"]').addEventListener('click', () => {
+          if (!confirm('Delete this session?')) return;
+          log.sessions = log.sessions.filter((x) => x.id !== s.id);
+          save(); renderSessions(); renderMySpots(); fillSpotSelect();
+        });
+      });
+    }
+    $('filter-spot').addEventListener('change', renderSessions);
+    $('filter-rating').addEventListener('change', renderSessions);
+
+    // ------------------------------------------------------------------
+    // Import / export
+    // ------------------------------------------------------------------
+    async function readFileText(file) {
+      if (/\.gz$/i.test(file.name)) {
+        if (!('DecompressionStream' in window)) throw new Error('this browser cannot open .gz files; unzip them first');
+        const stream = file.stream().pipeThrough(new DecompressionStream('gzip'));
+        return new Response(stream).text();
+      }
+      return file.text();
+    }
+
+    $('imp-go').addEventListener('click', async () => {
+      const files = [...$('imp-files').files];
+      const msg = $('imp-msg');
+      if (!files.length) { msg.textContent = 'Choose one or more files first.'; return; }
+      const paddleOnly = $('imp-paddle-only').checked;
+      const totals = { added: 0, duplicate: 0, noLocation: 0, notPaddling: 0, newSpots: 0, csv: 0, errors: [] };
+      for (const file of files) {
+        try {
+          const text = await readFileText(file);
+          const name = file.name.replace(/\.gz$/i, '');
+          if (/\.csv$/i.test(name)) {
+            const r = T.csvToSessions(log, text, knownSpots, gauges);
+            totals.csv += r.added;
+            continue;
+          }
+          let acts = [];
+          if (/\.json$/i.test(name)) acts = T.parseGarminSummarized(JSON.parse(text));
+          else if (/\.(gpx|tcx)$/i.test(name)) acts = T.parseTrackXml(text, name);
+          else { totals.errors.push(`${file.name}: not a file type I can read`); continue; }
+          if (!acts.length) { totals.errors.push(`${file.name}: no activities found`); continue; }
+          // A single GPX/TCX file was picked on purpose, so keep it even if its type is blank.
+          const r = T.addActivities(log, acts, knownSpots, gauges, { paddleOnly: paddleOnly && /\.json$/i.test(name) });
+          Object.keys(r).forEach((k) => { totals[k] += r[k]; });
+        } catch (e) {
+          totals.errors.push(`${file.name}: ${e.message}`);
+        }
+      }
+      save();
+      fillSpotSelect();
+      renderMySpots();
+      const parts = [`Added ${totals.added + totals.csv} sessions`];
+      if (totals.newSpots) parts.push(`${totals.newSpots} new spots`);
+      if (totals.duplicate) parts.push(`${totals.duplicate} already in your log`);
+      if (totals.notPaddling) parts.push(`${totals.notPaddling} non-paddling activities skipped`);
+      if (totals.noLocation) parts.push(`${totals.noLocation} with no GPS start skipped`);
+      msg.innerHTML = `${esc(parts.join(', '))}.`
+        + (totals.errors.length ? `<div class="off">${totals.errors.map(esc).join('<br>')}</div>` : '')
+        + ((totals.added + totals.csv) ? '<div>Next: open History, rate the sessions you remember, and press “Look up missing conditions”.</div>' : '');
+    });
+
+    function download(name, text, type) {
+      const url = URL.createObjectURL(new Blob([text], { type }));
+      const a = document.createElement('a');
+      a.href = url; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    const stamp = () => new Date().toISOString().slice(0, 10);
+    $('exp-csv').addEventListener('click', () => download(`paddle-sessions-${stamp()}.csv`, T.sessionsToCsv(log), 'text/csv'));
+    $('exp-json').addEventListener('click', () => {
+      const copy = JSON.parse(JSON.stringify(log));
+      copy.settings.usgsApiKey = ''; // keep keys out of backups people may share
+      download(`paddle-training-backup-${stamp()}.json`, JSON.stringify(copy, null, 1), 'application/json');
+    });
+    $('restore-file').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const data = T.normalizeLog(JSON.parse(await file.text()));
+        if (!confirm(`Replace your log here with the backup (${data.sessions.length} sessions)?`)) return;
+        const key = log.settings.usgsApiKey;
+        log = data;
+        log.settings.usgsApiKey = log.settings.usgsApiKey || key;
+        save(); fillSpotSelect(); renderMySpots();
+        $('exp-msg').textContent = `Restored ${log.sessions.length} sessions.`;
+      } catch (err) { $('exp-msg').textContent = `Could not read that backup: ${err.message}`; }
+    });
+
+    $('usgs-key').value = log.settings.usgsApiKey || '';
+    $('save-settings').addEventListener('click', () => {
+      log.settings.usgsApiKey = $('usgs-key').value.trim();
+      save();
+      $('settings-msg').textContent = 'Saved.';
+    });
+    $('clear-all').addEventListener('click', () => {
+      if (!confirm('Delete every session and spot in this browser? Download a backup first if you want to keep them.')) return;
+      log = T.emptyLog();
+      save(); fillSpotSelect(); renderMySpots(); renderSessions();
+      $('settings-msg').textContent = 'Your log here is empty now.';
+    });
+
+    // ------------------------------------------------------------------
+    // Start
+    // ------------------------------------------------------------------
+    resetLogForm();
+    loadKnown().then(() => {
+      renderMySpots();
+      const pts = log.spots.filter((s) => sessionsAt(s.id).length).map((s) => [s.lat, s.lon]);
+      if (pts.length) map.fitBounds(pts, { padding: [40, 40], maxZoom: 12 });
+    });
+  }());
+  </script>
+</body>
+</html>
