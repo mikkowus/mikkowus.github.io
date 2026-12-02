@@ -3,7 +3,7 @@
 // the Worker, OSM map tiles) goes straight to the network -- offline support
 // here means "the form works", not "the map preview works with no signal".
 
-const CACHE_NAME = 'add-location-shell-v1';
+const CACHE_NAME = 'add-location-shell-v2';
 
 const SHELL_URLS = [
   'add-location.html',

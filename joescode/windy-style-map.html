@@ -341,6 +341,16 @@
       const statusElPopup = popupContent?.querySelector('.gauge-water-status');
       const weatherElPopup = popupContent?.querySelector('.gauge-weather-status');
       const windElPopup = popupContent?.querySelector('.gauge-wind-status');
+      if (!site.station_nm) {
+        // Gauges missing from usgs-ny-sites.json: look the name up once.
+        fetchGaugeName(site.site_no).then((name) => {
+          const titleEl = popupContent?.querySelector('.title');
+          if (name && titleEl) {
+            site.station_nm = name;
+            titleEl.textContent = name;
+          }
+        }).catch((err) => console.warn('Gauge name lookup failed', err));
+      }
       if (statusElPopup) {
         statusElPopup.innerHTML = '<strong>Status:</strong> Data loading…';
       }
