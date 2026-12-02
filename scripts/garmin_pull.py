@@ -75,7 +75,18 @@ def first_point_from_gpx(data: bytes) -> tuple[float, float] | None:
     return None
 
 
+REPO_DIR = Path(__file__).resolve().parent.parent
+
+
+def check_tokenstore_outside_repo() -> None:
+    # The login token works like a password; keep it out of this public repo.
+    path = Path(TOKENSTORE).expanduser().resolve()
+    if path == REPO_DIR or REPO_DIR in path.parents:
+        sys.exit(f"GARMINTOKENS points inside this repo ({path}). Use a folder outside it, e.g. ~/.garminconnect.")
+
+
 def sign_in():
+    check_tokenstore_outside_repo()
     try:
         from garminconnect import Garmin
     except ImportError:

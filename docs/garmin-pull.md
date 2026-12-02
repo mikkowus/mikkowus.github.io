@@ -41,6 +41,20 @@ press **Look up missing conditions**.
 `garmin-activities.json` and `garmin-gpx/` are in `.gitignore` so your
 locations never get committed to this public repo.
 
+## Who can see your data
+
+- **Your session log** (times, places, ratings, notes, anything you import)
+  lives only in your browser's storage on the device you use the map on.
+  The page never uploads it. This repo and the website hold none of it.
+- **The Garmin pull** talks only to Garmin. Its output file and GPX folder
+  are gitignored, and the script refuses to keep its login token inside this
+  repo.
+- **Lookups**: to fill in conditions the map asks USGS for a gauge reading at
+  a time and Open-Meteo for the weather at a spot and date. Those requests
+  carry no name or account.
+- **Already public before this change**: the saved paddle spots list and the
+  two hand-drawn route files in this repo (no dates or times in them).
+
 ## Why not a GitHub Action?
 
 This repo is public, so anything a workflow prints, and any file it saves, can

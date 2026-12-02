@@ -8,3 +8,10 @@ __pycache__/
 garmin-activities.json
 garmin-gpx/
 *_summarizedActivities.json
+# Garmin login tokens and any credentials file, in case one lands here.
+.garminconnect/
+garmin_tokens.json
+.env
+# Backups and CSVs downloaded from training-map.html.
+paddle-training-backup-*.json
+paddle-sessions-*.csv
