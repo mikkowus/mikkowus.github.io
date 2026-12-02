@@ -223,6 +223,11 @@
     .wind-popup .v { overflow-wrap: anywhere; }
     .wind-popup .v.err { color: #a00; }
     .wind-popup .detail { color: #5b7281; font-size: 0.78rem; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    /* Notes and forecast text: cut to three lines, tap to read it all */
+    .wind-popup .clamp { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .wind-popup .clamp.open { display: block; -webkit-line-clamp: unset; overflow: visible; max-height: 45vh; overflow-y: auto; }
+    .wind-popup .more-toggle { display: none; width: 100%; min-height: 36px; margin: -4px 0 0; padding: 0 2px; border: 0; background: transparent; color: #1d4ed8; font: 600 0.8rem system-ui, sans-serif; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .wind-popup .more-toggle.show { display: block; }
     .wind-popup .coords { color: #50637b; font-size: 0.75rem; margin-top: 6px; }
     .wind-popup .actions { display: flex; gap: 6px; margin-top: 6px; }
     .wind-popup .actions a,
@@ -432,6 +437,42 @@
       el.classList.toggle('err', !!isError);
     }
 
+    // Let a clamped notes or forecast box open to full length on tap, and close on a second tap.
+    function wireExpandable(box, popup) {
+      if (!box) return;
+      if (box.dataset.expandWired === '1') {
+        box.classList.remove('open');
+        box._refreshExpand();
+        return;
+      }
+      box.dataset.expandWired = '1';
+      box.classList.add('clamp');
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'more-toggle';
+      box.after(toggle);
+      const refresh = () => {
+        const open = box.classList.contains('open');
+        const cut = box.scrollHeight > box.clientHeight + 1;
+        toggle.classList.toggle('show', open || cut);
+        toggle.textContent = open ? 'Show less ▴' : 'Show more ▾';
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      };
+      const flip = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!toggle.classList.contains('show')) return;
+        box.classList.toggle('open');
+        refresh();
+        popup.update();
+        if (typeof popup._adjustPan === 'function') popup._adjustPan();
+      };
+      box.addEventListener('click', flip);
+      toggle.addEventListener('click', flip);
+      box._refreshExpand = refresh;
+      requestAnimationFrame(refresh);
+    }
+
     function weatherText(w) {
       return [`${w.temperature}°${w.unit}`, w.short, w.humidity != null ? `${w.humidity}% humidity` : ''].filter(Boolean).join(', ');
     }
@@ -519,7 +560,10 @@
       setPopupValue(statusEl.querySelector('.wind-weather'), weatherText(windData));
       setPopupValue(statusEl.querySelector('.wind-wind'), windText(windData));
       const detail = statusEl.querySelector('.detail');
-      if (detail) detail.textContent = windData.detailed || '';
+      if (detail) {
+        detail.textContent = windData.detailed || '';
+        if (detail._refreshExpand) requestAnimationFrame(detail._refreshExpand);
+      }
     }
 
     function parseRdb(text) {
@@ -970,6 +1014,7 @@
     map.on('popupopen', (event) => {
       const popupEl = event.popup?.getElement();
       if (!popupEl) return;
+      popupEl.querySelectorAll('.wind-popup .note, .wind-popup .detail').forEach((box) => wireExpandable(box, event.popup));
       const copyButtons = popupEl.querySelectorAll('.copy-coords-btn');
       copyButtons.forEach((btn) => {
         if (btn.dataset.copyBound === '1') return;
