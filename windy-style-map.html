@@ -208,14 +208,27 @@
       .coords-box button { padding: 6px 8px; font-size: 0.78rem; }
       .status-box { top: 80px; left: 8px; right: 8px; bottom: auto; max-width: none; }
     }
-    .leaflet-popup-content-wrapper { border-radius: 18px; border: 1px solid rgba(255,255,255,0.88); box-shadow: 0 14px 36px rgba(0,0,0,0.18); }
-    .wind-popup { min-width: 240px; font-family: system-ui, sans-serif; color: #14233a; }
-    .wind-popup .title { font-size: 1rem; font-weight: 700; margin-bottom: 6px; }
-    .wind-popup .meta { color: #50637b; font-size: 0.92rem; margin-bottom: 12px; }
-    .wind-popup .metric { margin: 10px 0; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
-    .wind-popup .metric strong { display: inline-block; width: 76px; color: #0f4c81; }
-    .wind-popup .wind-arrow { display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; }
-    .wind-popup .wind-arrow span.arrow { display: inline-block; width: 24px; height: 24px; line-height: 24px; text-align: center; border-radius: 50%; background: rgba(15, 76, 129, 0.12); color: #0f4c81; font-size: 0.75rem; font-weight: 700; }
+    .leaflet-popup-content-wrapper { border-radius: 14px; border: 1px solid rgba(255,255,255,0.88); box-shadow: 0 10px 28px rgba(0,0,0,0.18); }
+    .leaflet-popup-content { margin: 10px 12px; line-height: 1.3; }
+    /* Bigger close "x" so it is easy to hit with a finger */
+    .leaflet-container a.leaflet-popup-close-button { width: 40px; height: 40px; top: 0; right: 0; font: 22px/40px system-ui, sans-serif; color: #50637b; }
+    .wind-popup { width: 236px; max-width: calc(100vw - 64px); font-family: system-ui, sans-serif; font-size: 0.85rem; color: #14233a; }
+    .wind-popup .title { font-size: 0.95rem; font-weight: 700; line-height: 1.25; margin: 0 28px 4px 0; }
+    .wind-popup .title a { color: inherit; }
+    .wind-popup .sub { color: #50637b; font-size: 0.78rem; margin: -2px 0 4px; }
+    .wind-popup .sub a { color: #1d4ed8; }
+    .wind-popup .note { background: #eff6ff; border-left: 3px solid #2563eb; padding: 4px 8px; margin: 2px 0 6px; border-radius: 4px; font-size: 0.8rem; color: #1e40af; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .wind-popup .rows { display: grid; grid-template-columns: auto 1fr; gap: 3px 8px; margin: 4px 0 0; }
+    .wind-popup .k { color: #0f4c81; font-weight: 600; }
+    .wind-popup .v { overflow-wrap: anywhere; }
+    .wind-popup .v.err { color: #a00; }
+    .wind-popup .detail { color: #5b7281; font-size: 0.78rem; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .wind-popup .coords { color: #50637b; font-size: 0.75rem; margin-top: 6px; }
+    .wind-popup .actions { display: flex; gap: 6px; margin-top: 6px; }
+    .wind-popup .actions a,
+    .wind-popup .actions button { flex: 1 1 0; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 8px; border-radius: 10px; font: 600 0.85rem system-ui, sans-serif; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .wind-popup .actions a { background: #0f4c81; border: 1px solid #0f4c81; color: #fff; }
+    .wind-popup .actions button { background: #f1f5f9; border: 1px solid #cbd5e1; color: #14233a; }
     .status-box {
       position: fixed;
       top: 104px;
@@ -395,30 +408,50 @@
       return `${sectors[index]} (${d}°)`;
     }
 
+    const escapeHtml = (str) => String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    // Coordinates line plus two finger-sized buttons, shared by every popup.
+    function popupActionsHtml(lat, lon) {
+      const la = Number(lat);
+      const lo = Number(lon);
+      return `
+        <div class="coords">${la.toFixed(5)}, ${lo.toFixed(5)}</div>
+        <div class="actions">
+          <a href="https://www.google.com/maps/search/${la},${lo}" target="_blank" rel="noopener">Google Maps</a>
+          <button class="copy-coords-btn" data-lat="${la}" data-lon="${lo}" type="button">Copy coords</button>
+        </div>`;
+    }
+
+    function popupRowsHtml(rows) {
+      return `<div class="rows">${rows.map(([label, cls]) => `<span class="k">${label}</span><span class="v ${cls}">Loading…</span>`).join('')}</div>`;
+    }
+
+    function setPopupValue(el, text, isError) {
+      if (!el) return;
+      el.textContent = text;
+      el.classList.toggle('err', !!isError);
+    }
+
+    function weatherText(w) {
+      return [`${w.temperature}°${w.unit}`, w.short, w.humidity != null ? `${w.humidity}% humidity` : ''].filter(Boolean).join(', ');
+    }
+
+    function windText(w) {
+      const dir = Number(w.windDirection) >= 0 ? ` / ${formatWindDirection(w.windDirection)}` : '';
+      return `${w.windSpeed} ${w.windDirection || ''}${dir}`.trim();
+    }
+
     function makeWindPopup(lat, lon) {
       const container = document.createElement('div');
       container.className = 'wind-popup';
 
-      const title = document.createElement('div');
-      title.className = 'title';
-      title.textContent = 'Wind observation';
-      container.appendChild(title);
-
-      const meta = document.createElement('div');
-      meta.className = 'meta';
-      meta.innerHTML = `Lat ${lat.toFixed(4)}, Lon ${lon.toFixed(4)} <button class="copy-coords-btn" data-lat="${lat}" data-lon="${lon}" type="button" style="margin-left:6px;padding:2px 8px;border:1px solid #d0d0d0;border-radius:4px;background:#f0f0f0;cursor:pointer;font-size:0.75rem;">Copy</button>`;
-      container.appendChild(meta);
-
-      const directions = document.createElement('div');
-      directions.className = 'metric';
-      directions.innerHTML = `<a href="https://www.google.com/maps/search/${lat},${lon}" target="_blank" rel="noopener" style="color:#0f4c81;font-weight:700;">Google Maps pin</a>`;
-      container.appendChild(directions);
-
-      const status = document.createElement('div');
-      status.className = 'metric';
-      status.textContent = 'Loading wind data…';
-      container.appendChild(status);
-
+      container.innerHTML = `
+        <div class="title">Wind here</div>
+        <div class="wind-status">${popupRowsHtml([['Weather', 'wind-weather'], ['Wind', 'wind-wind']])}<div class="detail"></div></div>
+        ${popupActionsHtml(lat, lon)}
+      `;
+      const status = container.querySelector('.wind-status');
+      L.DomEvent.disableClickPropagation(container);
       return { container, status };
     }
 
@@ -483,11 +516,10 @@
     }
 
     function updatePopupContent(statusEl, windData) {
-      statusEl.innerHTML = `
-        <div class="metric"><strong>Weather:</strong> ${windData.temperature}°${windData.unit}, ${windData.short}, ${windData.humidity != null ? windData.humidity + '% humidity' : ''}</div>
-        <div class="metric"><strong>Wind:</strong> ${windData.windSpeed} ${windData.windDirection || ''}${Number(windData.windDirection) >= 0 ? ' / ' + formatWindDirection(windData.windDirection) : ''}</div>
-        <div class="metric" style="color:#5b7281; font-size:0.88rem;">${windData.detailed || ''}</div>
-      `;
+      setPopupValue(statusEl.querySelector('.wind-weather'), weatherText(windData));
+      setPopupValue(statusEl.querySelector('.wind-wind'), windText(windData));
+      const detail = statusEl.querySelector('.detail');
+      if (detail) detail.textContent = windData.detailed || '';
     }
 
     function parseRdb(text) {
@@ -541,67 +573,48 @@
       const container = document.createElement('div');
       container.className = 'wind-popup';
       container.innerHTML = `
-        <div class="title">${site.station_nm || 'USGS gauge'}</div>
-        <div class="meta"><a href="https://waterdata.usgs.gov/monitoring-location/${site.site_no}/" target="_blank" rel="noopener noreferrer" style="color:#1d4ed8;">USGS ${site.site_no}</a></div>
-        <div class="metric"><strong>Location:</strong> ${site.dec_lat_va}, ${site.dec_long_va} <button class="copy-coords-btn" data-lat="${site.dec_lat_va}" data-lon="${site.dec_long_va}" type="button" style="margin-left:6px;padding:2px 8px;border:1px solid #d0d0d0;border-radius:4px;background:#f0f0f0;cursor:pointer;font-size:0.75rem;">Copy</button></div>
-        <div class="metric gauge-water-status"><strong>Status:</strong> Data loading…</div>
-        <div class="metric gauge-weather-status"><strong>Weather:</strong> Loading…</div>
-        <div class="metric gauge-wind-status"><strong>Wind:</strong> Loading…</div>
+        <div class="title">${escapeHtml(site.station_nm || 'USGS gauge')}</div>
+        <div class="sub"><a href="https://waterdata.usgs.gov/monitoring-location/${encodeURIComponent(site.site_no)}/" target="_blank" rel="noopener noreferrer">USGS ${escapeHtml(site.site_no)}</a></div>
+        ${popupRowsHtml([['Level', 'gauge-water-status'], ['Weather', 'gauge-weather-status'], ['Wind', 'gauge-wind-status']])}
+        ${popupActionsHtml(site.dec_lat_va, site.dec_long_va)}
       `;
       L.DomEvent.disableClickPropagation(container);
       return container;
     }
 
+    function shortTime(iso) {
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '';
+      return d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    }
+
     async function loadGaugeSite(site, marker) {
       const popup = marker.getPopup();
-      const popupContent = popup?.getContent();
-      const statusElPopup = popupContent?.querySelector('.gauge-water-status');
-      const weatherElPopup = popupContent?.querySelector('.gauge-weather-status');
-      const windElPopup = popupContent?.querySelector('.gauge-wind-status');
-      if (statusElPopup) {
-        statusElPopup.innerHTML = '<strong>Status:</strong> Data loading…';
+      const content = popup?.getContent();
+      const levelEl = content?.querySelector('.gauge-water-status');
+      const weatherEl = content?.querySelector('.gauge-weather-status');
+      const windEl = content?.querySelector('.gauge-wind-status');
+      setPopupValue(levelEl, 'Loading…');
+      setPopupValue(weatherEl, 'Loading…');
+      setPopupValue(windEl, 'Loading…');
+      const [water, weather] = await Promise.allSettled([
+        fetchGaugeWaterHeight(site.site_no),
+        fetchWind(parseFloat(site.dec_lat_va), parseFloat(site.dec_long_va)),
+      ]);
+      if (water.status === 'fulfilled') {
+        const r = water.value;
+        setPopupValue(levelEl, r ? `${r.value} ft · ${shortTime(r.time)}` : 'No live reading');
+      } else {
+        setPopupValue(levelEl, 'Unavailable', true);
       }
-      if (weatherElPopup) {
-        weatherElPopup.innerHTML = '<strong>Weather:</strong> Loading…';
+      if (weather.status === 'fulfilled') {
+        setPopupValue(weatherEl, weatherText(weather.value));
+        setPopupValue(windEl, windText(weather.value));
+      } else {
+        setPopupValue(weatherEl, weather.reason?.message || 'Unavailable', true);
+        setPopupValue(windEl, 'n/a', true);
       }
-      if (windElPopup) {
-        windElPopup.innerHTML = '<strong>Wind:</strong> Loading…';
-      }
-      try {
-        const [water, weather] = await Promise.all([
-          fetchGaugeWaterHeight(site.site_no),
-          fetchWind(parseFloat(site.dec_lat_va), parseFloat(site.dec_long_va)),
-        ]);
-
-        const waterText = water
-          ? `${water.value} ft as of ${new Date(water.time).toLocaleString()}`
-          : 'No real-time height available';
-        if (statusElPopup) {
-          statusElPopup.innerHTML = `<strong>Status:</strong> ${waterText}`;
-        }
-
-        if (weatherElPopup) {
-          weatherElPopup.innerHTML = `<strong>Weather:</strong> ${weather.temperature}°${weather.unit}, ${weather.short}, ${weather.humidity != null ? weather.humidity + '% humidity' : ''}`;
-        }
-        if (windElPopup) {
-          const windDirectionText = Number(weather.windDirection) >= 0 ? ` / ${formatWindDirection(weather.windDirection)}` : '';
-          windElPopup.innerHTML = `<strong>Wind:</strong> ${weather.windSpeed} ${weather.windDirection || ''}${windDirectionText}`;
-        }
-
-        if (popup) {
-          marker.getPopup().setContent(popup.getContent()).update();
-        }
-      } catch (err) {
-        if (weatherElPopup) {
-          weatherElPopup.innerHTML = `<strong>Weather:</strong> <span style="color:#a00;">${err.message}</span>`;
-        }
-        if (windElPopup) {
-          windElPopup.innerHTML = '<strong>Wind:</strong> n/a';
-        }
-        if (popup) {
-          marker.getPopup().setContent(popup.getContent()).update();
-        }
-      }
+      if (popup) popup.update();
     }
 
     async function showWindAt(lat, lon) {
@@ -620,7 +633,8 @@
         clickMarker.getPopup().setContent(container).update();
         loadStatus(`Wind at ${lat.toFixed(4)}, ${lon.toFixed(4)} loaded`);
       } catch (err) {
-        status.textContent = err.message;
+        setPopupValue(status.querySelector('.wind-weather'), err.message, true);
+        setPopupValue(status.querySelector('.wind-wind'), 'n/a', true);
         clickMarker.getPopup().setContent(container).update();
         loadStatus('Unable to load wind data');
         console.error(err);
@@ -756,7 +770,7 @@
           const lon = parseFloat(site.dec_long_va);
           if (Number.isNaN(lat) || Number.isNaN(lon)) return;
           const marker = L.marker([lat, lon], { icon: gaugeIcon });
-          marker.bindPopup(buildGaugePopup(site), { minWidth: 240 });
+          marker.bindPopup(buildGaugePopup(site), { minWidth: 200, maxWidth: 280 });
           marker.on('popupopen', () => {
             marker.openPopup();
             loadGaugeSite(site, marker);
@@ -898,58 +912,44 @@
         
 
 
-        const escapeHtml = (str) => (str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
         const markers = spots.map(s => {
           const m = L.marker([s.lat, s.lon], { icon: paddlespotIcon });
           const container = document.createElement('div');
           container.className = 'wind-popup';
-          const notesHtml = s.notes ? `<div class="metric" style="background:#eff6ff; border-left:3px solid #2563eb; padding:6px 10px; margin:8px 0; border-radius:4px; font-size:0.88rem; color:#1e40af;">${escapeHtml(s.notes)}</div>` : '';
+          const notesHtml = s.notes ? `<div class="note">${escapeHtml(s.notes)}</div>` : '';
           container.innerHTML = `
             <div class="title">${escapeHtml(s.name)}</div>
             ${notesHtml}
-            <div class="meta">Lat ${s.lat.toFixed(5)}, Lon ${s.lon.toFixed(5)} <button class="copy-coords-btn" data-lat="${s.lat}" data-lon="${s.lon}" type="button" style="margin-left:6px;padding:2px 8px;border:1px solid #d0d0d0;border-radius:4px;background:#f0f0f0;cursor:pointer;font-size:0.75rem;">Copy</button></div>
-            <div class="metric"><a href="https://www.google.com/maps/search/${s.lat},${s.lon}" target="_blank" rel="noopener" style="color:#0f4c81;font-weight:700;">Google Maps pin</a></div>
-            <div class="metric paddle-drive-status"><strong>Drive:</strong> Calculating…</div>
-            <div class="metric paddle-weather-status"><strong>Weather:</strong> Data loading…</div>
-            <div class="metric paddle-wind-status"><strong>Wind:</strong> Loading…</div>
+            ${popupRowsHtml([['Drive', 'paddle-drive-status'], ['Weather', 'paddle-weather-status'], ['Wind', 'paddle-wind-status']])}
+            ${popupActionsHtml(s.lat, s.lon)}
           `;
           // Keep clicks inside the popup from bubbling to the map (which would
           // close this popup and open a wind-observation popup instead).
           L.DomEvent.disableClickPropagation(container);
-          m.bindPopup(container, { minWidth: 220 });
+          m.bindPopup(container, { minWidth: 200, maxWidth: 280 });
           m.on('popupopen', async () => {
             const popup = m.getPopup();
             const content = popup.getContent();
             const driveEl = content.querySelector('.paddle-drive-status');
             const weatherEl = content.querySelector('.paddle-weather-status');
             const windEl = content.querySelector('.paddle-wind-status');
-            if (driveEl) {
-              try {
-                const pos = await getCurrentPosition();
-                const route = await fetchDriveInfo(pos.coords.latitude, pos.coords.longitude, s.lat, s.lon);
-                driveEl.innerHTML = `<strong>Drive:</strong> ~${formatDriveDistance(route.distance)} · ${formatDriveDuration(route.duration)}`;
-              } catch (err) {
-                driveEl.innerHTML = `<strong>Drive:</strong> <span style="color:#a00;">Unavailable</span>`;
-              }
-            }
-            if (weatherEl) weatherEl.innerHTML = '<strong>Weather:</strong> Loading…';
-            if (windEl) windEl.innerHTML = '<strong>Wind:</strong> Loading…';
-            try {
-              const w = await fetchWind(s.lat, s.lon);
-              if (weatherEl) {
-                weatherEl.innerHTML = `<strong>Weather:</strong> ${w.temperature}°${w.unit}, ${w.short}, ${w.humidity != null ? w.humidity + '% humidity' : ''}`;
-              }
-              if (windEl) {
-                const windDirectionText = Number(w.windDirection) >= 0 ? ` / ${formatWindDirection(w.windDirection)}` : '';
-                windEl.innerHTML = `<strong>Wind:</strong> ${w.windSpeed} ${w.windDirection || ''}${windDirectionText}`;
-              }
-              popup.setContent(content).update();
-            } catch (err) {
-              if (weatherEl) weatherEl.innerHTML = `<strong>Weather:</strong> <span style="color:#a00;">${err.message}</span>`;
-              if (windEl) windEl.innerHTML = '<strong>Wind:</strong> n/a';
-              popup.setContent(content).update();
-            }
+            setPopupValue(driveEl, 'Calculating…');
+            setPopupValue(weatherEl, 'Loading…');
+            setPopupValue(windEl, 'Loading…');
+            const drive = (async () => {
+              const pos = await getCurrentPosition();
+              const route = await fetchDriveInfo(pos.coords.latitude, pos.coords.longitude, s.lat, s.lon);
+              setPopupValue(driveEl, `~${formatDriveDistance(route.distance)} · ${formatDriveDuration(route.duration)}`);
+            })().catch(() => setPopupValue(driveEl, 'Unavailable', true));
+            const weather = fetchWind(s.lat, s.lon).then((w) => {
+              setPopupValue(weatherEl, weatherText(w));
+              setPopupValue(windEl, windText(w));
+            }).catch((err) => {
+              setPopupValue(weatherEl, err.message, true);
+              setPopupValue(windEl, 'n/a', true);
+            });
+            await Promise.all([drive, weather]);
+            popup.update();
           });
           return m;
         });
