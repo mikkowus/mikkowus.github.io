@@ -46,6 +46,9 @@ locations never get committed to this public repo.
 - **Your session log** (times, places, ratings, notes, anything you import)
   lives only in your browser's storage on the device you use the map on.
   The page never uploads it. This repo and the website hold none of it.
+- **Private spots** you import on the map stay in that browser too. Keep
+  the source file outside this repo, or name it `private-spots*.csv` (or
+  `.json`, `.geojson`, `.kml`) so git ignores it.
 - **The Garmin pull** talks only to Garmin. Its output file and GPX folder
   are gitignored, and the script refuses to keep its login token inside this
   repo.

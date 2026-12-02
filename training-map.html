@@ -77,7 +77,7 @@
     <section class="view active" id="view-map">
       <div id="map"></div>
       <div class="legend" id="legend">
-        <div><span style="background:#15803d"></span>Your spot, avg 4+ <span style="background:#b45309;margin-left:6px"></span>3 <span style="background:#b91c1c;margin-left:6px"></span>1–2 <span style="background:#64748b;margin-left:6px"></span>unrated</div>
+        <div><span style="background:#15803d"></span>Your spot, avg 4+ <span style="background:#b45309;margin-left:6px"></span>3 <span style="background:#b91c1c;margin-left:6px"></span>1–2 <span style="background:#64748b;margin-left:6px"></span>unrated <span style="background:#7c3aed;margin-left:6px"></span>private</div>
         <div class="muted" id="legend-count"></div>
       </div>
     </section>
@@ -144,6 +144,20 @@
           <div class="msg" id="imp-msg"></div>
         </div>
         <div class="card">
+          <h2>Your private spots</h2>
+          <p class="muted">Spots you don't want on the public site. They are kept only in this browser on this device and show on the map in purple. Nothing is uploaded.</p>
+          <p class="muted">File formats: a CSV with columns <code>name,lat,lon,gauge,notes</code> (gauge and notes optional), the same columns as your public spots list, a GeoJSON file (including Google Takeout's Saved Places.json), or a KML (unzip a KMZ first).</p>
+          <div class="muted" id="private-count"></div>
+          <label for="private-file">Private spots file</label>
+          <input id="private-file" type="file" accept=".csv,.json,.geojson,.kml" />
+          <div class="row">
+            <button class="btn" id="private-import" type="button">Add these spots</button>
+            <button class="btn secondary" id="private-export" type="button">Download private spots</button>
+          </div>
+          <button class="btn danger" id="private-clear" type="button">Remove all private spots from this browser</button>
+          <div class="msg" id="private-msg"></div>
+        </div>
+        <div class="card">
           <h2>Back up or move your log</h2>
           <div class="row">
             <button class="btn" id="exp-csv" type="button">Download CSV</button>
@@ -164,7 +178,7 @@
             <div class="msg" id="settings-msg"></div>
           </details>
         </div>
-        <p class="muted">Privacy: your sessions, ratings, notes and imports are stored only in this browser on this device. Nothing is uploaded. To fill in conditions, the page asks USGS for a gauge reading at a time and Open-Meteo for weather at a spot and date; those requests carry no name or account.</p>
+        <p class="muted">Privacy: your sessions, ratings, notes, private spots and imports are stored only in this browser on this device. Nothing is uploaded. To fill in conditions, the page asks USGS for a gauge reading at a time and Open-Meteo for weather at a spot and date; those requests carry no name or account.</p>
         <p class="muted">Gauge history: USGS Water Data API. Weather history: Open-Meteo (archive and recent forecast data). Spots: your saved paddle spots and curated launches.</p>
       </div>
     </section>
@@ -185,7 +199,9 @@
     // State
     // ------------------------------------------------------------------
     let log = load();
-    let knownSpots = []; // curated launches first (they carry gauges), then saved spots
+    let knownSpots = []; // private spots, curated launches (they carry gauges), then saved spots
+    let curatedSpots = [];
+    let savedSpots = [];
     let gauges = [];
     let pickedPoint = null;
     let pickMode = false;
@@ -219,10 +235,12 @@
     const launchLayer = L.layerGroup().addTo(map);
     const savedLayer = L.layerGroup();
     const mySpotLayer = L.layerGroup().addTo(map);
+    const privateLayer = L.layerGroup().addTo(map);
     let heatLayer = L.heatLayer([], { radius: 28, blur: 22, maxZoom: 13, minOpacity: 0.35 }).addTo(map);
     L.control.layers(null, {
       'Your spots (rated)': mySpotLayer,
       'Training heat map': heatLayer,
+      'Private spots (this device only)': privateLayer,
       'Curated launches': launchLayer,
       'Saved paddle spots': savedLayer,
     }, { collapsed: true }).addTo(map);
@@ -248,6 +266,7 @@
 
     function knownPopup(spot) {
       return `<strong>${esc(spot.name)}</strong>`
+        + (spot.source === 'private' ? '<div class="muted">Private: only on this device</div>' : '')
         + (spot.note ? `<div>${esc(spot.note)}</div>` : '')
         + (spot.gauge ? `<div>Gauge: USGS ${esc(spot.gauge)}</div>` : '')
         + `<div><button data-act="log-known" data-id="${esc(spot.id)}">Log a session here</button></div>`;
@@ -338,9 +357,19 @@
         if (res.ok) gauges = await res.json();
       } catch (e) { console.warn('Could not load gauge list', e); }
 
-      knownSpots = curated.concat(saved);
+      curatedSpots = curated;
+      savedSpots = saved;
       curated.forEach((s) => L.marker([s.lat, s.lon], { title: s.name }).bindPopup(() => knownPopup(s)).addTo(launchLayer));
       saved.forEach((s) => L.circleMarker([s.lat, s.lon], { radius: 5, color: '#2563eb', weight: 1, fillOpacity: 0.6 }).bindPopup(() => knownPopup(s)).addTo(savedLayer));
+      rebuildPrivate();
+    }
+
+    function rebuildPrivate() {
+      const priv = log.privateSpots.map((p) => ({ id: p.id, name: p.name, lat: p.lat, lon: p.lon, gauge: p.gauge || '', note: p.notes || '', source: 'private' }));
+      knownSpots = priv.concat(curatedSpots, savedSpots);
+      privateLayer.clearLayers();
+      priv.forEach((s) => L.circleMarker([s.lat, s.lon], { radius: 6, color: '#fff', weight: 1.5, fillColor: '#7c3aed', fillOpacity: 0.85 }).bindPopup(() => knownPopup(s)).addTo(privateLayer));
+      $('private-count').textContent = priv.length ? `${priv.length} private spots in this browser.` : 'No private spots yet.';
       fillSpotSelect();
     }
 
@@ -355,6 +384,7 @@
       const opt = (s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`;
       sel.innerHTML = '<option value="__point">My location / picked point</option>'
         + (mine.length ? `<optgroup label="Your spots">${mine.map(opt).join('')}</optgroup>` : '')
+        + `<optgroup label="Private spots">${knownSpots.filter((s) => s.source === 'private' && !mineIds.has(s.id)).sort((a, b) => a.name.localeCompare(b.name)).map(opt).join('')}</optgroup>`
         + `<optgroup label="Curated launches">${knownSpots.filter((s) => s.source === 'curated' && !mineIds.has(s.id)).map(opt).join('')}</optgroup>`
         + `<optgroup label="Saved paddle spots">${knownSpots.filter((s) => s.source === 'saved' && !mineIds.has(s.id)).sort((a, b) => a.name.localeCompare(b.name)).map(opt).join('')}</optgroup>`;
       if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep;
@@ -745,9 +775,33 @@
         const key = log.settings.usgsApiKey;
         log = data;
         log.settings.usgsApiKey = log.settings.usgsApiKey || key;
-        save(); fillSpotSelect(); renderMySpots();
+        save(); rebuildPrivate(); renderMySpots();
         $('exp-msg').textContent = `Restored ${log.sessions.length} sessions.`;
       } catch (err) { $('exp-msg').textContent = `Could not read that backup: ${err.message}`; }
+    });
+
+    $('private-import').addEventListener('click', async () => {
+      const file = $('private-file').files[0];
+      const msg = $('private-msg');
+      if (!file) { msg.textContent = 'Choose a file first.'; return; }
+      try {
+        const spots = T.parsePrivateSpots(await file.text(), file.name);
+        if (!spots.length) { msg.textContent = 'No spots with coordinates found in that file.'; return; }
+        const r = T.mergePrivateSpots(log, spots);
+        save(); rebuildPrivate();
+        msg.textContent = `Added ${r.added} private spots${r.duplicate ? `, ${r.duplicate} already there` : ''}. They stay in this browser only.`;
+      } catch (err) { msg.textContent = `Could not read that file: ${err.message}`; }
+    });
+    $('private-export').addEventListener('click', () => {
+      if (!log.privateSpots.length) { $('private-msg').textContent = 'No private spots to download.'; return; }
+      download(`private-spots-${stamp()}.csv`, T.privateSpotsToCsv(log), 'text/csv');
+    });
+    $('private-clear').addEventListener('click', () => {
+      if (!log.privateSpots.length) return;
+      if (!confirm(`Remove all ${log.privateSpots.length} private spots from this browser? Download them first if you want to keep a copy.`)) return;
+      log.privateSpots = [];
+      save(); rebuildPrivate();
+      $('private-msg').textContent = 'Private spots removed from this browser.';
     });
 
     $('usgs-key').value = log.settings.usgsApiKey || '';
@@ -757,9 +811,9 @@
       $('settings-msg').textContent = 'Saved.';
     });
     $('clear-all').addEventListener('click', () => {
-      if (!confirm('Delete every session and spot in this browser? Download a backup first if you want to keep them.')) return;
+      if (!confirm('Delete every session, spot and private spot in this browser? Download a backup first if you want to keep them.')) return;
       log = T.emptyLog();
-      save(); fillSpotSelect(); renderMySpots(); renderSessions();
+      save(); rebuildPrivate(); renderMySpots(); renderSessions();
       $('settings-msg').textContent = 'Your log here is empty now.';
     });
 

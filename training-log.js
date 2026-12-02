@@ -55,7 +55,7 @@
   }
 
   function emptyLog() {
-    return { version: 1, spots: [], sessions: [], settings: { usgsApiKey: '' } };
+    return { version: 1, spots: [], sessions: [], privateSpots: [], settings: { usgsApiKey: '' } };
   }
 
   function normalizeLog(log) {
@@ -63,6 +63,7 @@
     if (!log || typeof log !== 'object') return out;
     out.spots = Array.isArray(log.spots) ? log.spots : [];
     out.sessions = Array.isArray(log.sessions) ? log.sessions : [];
+    out.privateSpots = Array.isArray(log.privateSpots) ? log.privateSpots : [];
     out.settings = Object.assign(out.settings, log.settings || {});
     return out;
   }
@@ -506,7 +507,85 @@
     return { added, skipped };
   }
 
+  // ---------------------------------------------------------------------
+  // Private spots: places you don't want on the public site. Imported from a
+  // file on your device, kept only in this browser's storage.
+  // ---------------------------------------------------------------------
+
+  // Accepts:
+  //  - CSV with a name column and lat/lon columns (name, lat, lon, gauge, notes;
+  //    or the public list's Name, Notes, Latitude, Longitude)
+  //  - GeoJSON (incl. Google Takeout "Saved Places.json")
+  //  - KML (unzip a .kmz first)
+  function parsePrivateSpots(text, fileName, DOMParserImpl) {
+    const name = String(fileName || '').toLowerCase();
+    const clean = text.replace(/^\uFEFF/, '');
+    const out = [];
+    const push = (n, lat, lon, gauge, notes) => {
+      lat = Number(lat); lon = Number(lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || (lat === 0 && lon === 0)) return;
+      if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return;
+      out.push({ name: String(n || '').trim() || `Private spot ${out.length + 1}`, lat, lon, gauge: String(gauge || '').trim(), notes: String(notes || '').trim() });
+    };
+    if (/\.(geo)?json$/.test(name) || /^\s*[[{]/.test(clean)) {
+      const gj = JSON.parse(clean);
+      const feats = Array.isArray(gj) ? gj : (gj.features || []);
+      feats.forEach((f) => {
+        const c = (f.geometry && f.geometry.coordinates) || [];
+        const p = f.properties || {};
+        const loc = p.location || {};
+        push(p.name || p.Title || p.title || loc.name || loc.address, c[1], c[0], p.gauge || p.nearest_gauge_site_no, p.notes || p.description || loc.address);
+      });
+      return out;
+    }
+    if (/\.kml$/.test(name) || /<kml[\s>]/i.test(clean)) {
+      const Parser = DOMParserImpl || root.DOMParser;
+      const doc = new Parser().parseFromString(clean, 'application/xml');
+      const marks = doc.getElementsByTagName('Placemark');
+      for (let i = 0; i < marks.length; i++) {
+        const m = marks[i];
+        const txt = (tag) => { const n = m.getElementsByTagName(tag)[0]; return n ? n.textContent.trim() : ''; };
+        const coords = txt('coordinates').split(/\s+/)[0].split(',');
+        push(txt('name'), coords[1], coords[0], '', txt('description').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' '));
+      }
+      return out;
+    }
+    const rows = parseCsv(clean);
+    if (rows.length < 2) return out;
+    const head = rows[0].map((h) => h.trim().toLowerCase());
+    const find = (...names) => names.map((n) => head.indexOf(n)).find((i) => i !== -1);
+    const iName = find('name', 'title');
+    const iLat = find('lat', 'latitude');
+    const iLon = find('lon', 'lng', 'long', 'longitude');
+    const iGauge = find('gauge', 'gauge_site', 'nearest_gauge_site_no');
+    const iNotes = find('notes', 'note', 'description');
+    if (iLat === undefined || iLon === undefined) throw new Error('needs lat and lon columns');
+    rows.slice(1).forEach((r) => push(iName === undefined ? '' : r[iName], r[iLat], r[iLon], iGauge === undefined ? '' : r[iGauge], iNotes === undefined ? '' : r[iNotes]));
+    return out;
+  }
+
+  // Add private spots, skipping any within 50 m of one already there.
+  function mergePrivateSpots(log, spots) {
+    let added = 0;
+    let duplicate = 0;
+    spots.forEach((s) => {
+      if (log.privateSpots.some((p) => haversineKm(p.lat, p.lon, s.lat, s.lon) < 0.05)) { duplicate++; return; }
+      log.privateSpots.push(Object.assign({ id: uid('private') }, s));
+      added++;
+    });
+    return { added, duplicate };
+  }
+
+  function privateSpotsToCsv(log) {
+    const rows = ['name,lat,lon,gauge,notes'];
+    log.privateSpots.forEach((s) => rows.push([s.name, s.lat, s.lon, s.gauge, s.notes].map(csvEscape).join(',')));
+    return rows.join('\n');
+  }
+
   const api = {
+    parsePrivateSpots,
+    mergePrivateSpots,
+    privateSpotsToCsv,
     STORAGE_KEY,
     SPOT_MATCH_KM,
     AUTO_GAUGE_KM,

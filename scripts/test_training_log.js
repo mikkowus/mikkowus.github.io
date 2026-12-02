@@ -123,6 +123,37 @@ test('CSV round trip keeps ratings, notes and conditions', () => {
   assert.strictEqual(log2.spots[0].name, 'Yaman Park');
 });
 
+test('Private spots: CSV, public-list CSV and Google Takeout GeoJSON', () => {
+  const a = T.parsePrivateSpots('name,lat,lon,gauge,notes\n"Secret eddy, upper",42.61,-76.16,01509000,good above 4 ft\nNo coords,,\n', 'private-spots.csv');
+  assert.deepStrictEqual(a, [{ name: 'Secret eddy, upper', lat: 42.61, lon: -76.16, gauge: '01509000', notes: 'good above 4 ft' }]);
+  const b = T.parsePrivateSpots('\uFEFFName,Notes,Latitude,Longitude,Method\nQuiet cove,,42.50,-76.50,x\n', 'mine.csv');
+  assert.strictEqual(b[0].name, 'Quiet cove');
+  const takeout = JSON.stringify({ type: 'FeatureCollection', features: [
+    { geometry: { coordinates: [-76.3, 42.7], type: 'Point' }, properties: { location: { name: 'Pond launch', address: 'Somewhere NY' } } },
+    { geometry: { coordinates: [0, 0], type: 'Point' }, properties: { location: { name: 'No location' } } }] });
+  const c = T.parsePrivateSpots(takeout, 'Saved Places.json');
+  assert.deepStrictEqual(c.map((x) => x.name), ['Pond launch']);
+  assert.throws(() => T.parsePrivateSpots('name,where\nx,y\n', 'bad.csv'), /lat and lon/);
+  const log = T.emptyLog();
+  assert.deepStrictEqual(T.mergePrivateSpots(log, a.concat(b)), { added: 2, duplicate: 0 });
+  assert.deepStrictEqual(T.mergePrivateSpots(log, [{ name: 'Same place', lat: 42.6101, lon: -76.1601 }]), { added: 0, duplicate: 1 });
+  const csv = T.privateSpotsToCsv(log);
+  assert.ok(csv.startsWith('name,lat,lon,gauge,notes\n"Secret eddy, upper",42.61,-76.16,01509000,good above 4 ft'));
+  assert.strictEqual(T.parsePrivateSpots(csv, 'private-spots.csv').length, 2);
+  // Older backups without privateSpots still load
+  assert.deepStrictEqual(T.normalizeLog({ spots: [], sessions: [] }).privateSpots, []);
+});
+
+if (DOMParserImpl) {
+  test('Private spots from KML', () => {
+    const kml = `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+      <Placemark><name>Hidden put-in</name><description><![CDATA[<b>steep</b> bank]]></description><Point><coordinates>-76.21,42.55,0</coordinates></Point></Placemark>
+    </Document></kml>`;
+    const k = T.parsePrivateSpots(kml, 'spots.kml', DOMParserImpl);
+    assert.deepStrictEqual(k, [{ name: 'Hidden put-in', lat: 42.55, lon: -76.21, gauge: '', notes: 'steep bank' }]);
+  });
+}
+
 if (DOMParserImpl) {
   test('GPX and TCX tracks give start point, time, duration and distance', () => {
     const gpx = `<?xml version="1.0"?><gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Evening paddle</name><type>kayaking</type><trkseg>

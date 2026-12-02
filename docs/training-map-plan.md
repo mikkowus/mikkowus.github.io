@@ -17,6 +17,10 @@
 - **Imports**: Garmin full export JSON, `scripts/garmin_pull.py` output,
   GPX/TCX (incl. Strava bulk export `.gpx.gz`), and CSV. Export to CSV or a
   JSON backup.
+- **Private spots**: import spots you don't want public (CSV with
+  `name,lat,lon,gauge,notes`, GeoJSON incl. Google Takeout Saved Places, or
+  KML). They show in purple, stay in this browser only, and can be
+  downloaded again as `private-spots-<date>.csv` (gitignored if saved here).
 - The log lives in your browser's storage only. Back it up with
   **Download full backup**.
 

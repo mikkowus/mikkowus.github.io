@@ -15,3 +15,8 @@ garmin_tokens.json
 # Backups and CSVs downloaded from training-map.html.
 paddle-training-backup-*.json
 paddle-sessions-*.csv
+# Private spots list (training-map.html imports it from your device).
+private-spots*.csv
+private-spots*.json
+private-spots*.geojson
+private-spots*.kml
