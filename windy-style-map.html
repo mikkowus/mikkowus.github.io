@@ -124,6 +124,26 @@
       user-select: none;
     }
     .locate-button:hover { background: rgba(37, 99, 235, 0.75); }
+    .sat-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 6px 12px;
+      border: 2px solid #15803d;
+      border-radius: 999px;
+      background: rgba(21, 128, 61, 0.45);
+      color: #dcfce7;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .sat-toggle:hover { background: rgba(21, 128, 61, 0.65); }
+    .sat-toggle.active { background: #15803d; border-color: #22c55e; color: #fff; }
     .locate-button.active { background: #2563eb; border-color: #3b82f6; color: white; }
     .coords-box {
       display: inline-flex;
@@ -203,6 +223,7 @@
       .radar-controls { --radar-control-height: 30px; }
       .map-controls-bottom { --toolbar-action-height: 28px; left: 8px; right: 8px; bottom: 68px; gap: 6px; }
       .locate-button { flex: 0 0 auto; font-size: 0.8rem; padding: 6px 10px; }
+      .sat-toggle { flex: 0 0 auto; font-size: 0.8rem; padding: 6px 10px; }
       .coords-box { min-width: 0; flex: 1 1 auto; }
       .coords-box input { width: 100%; min-width: 0; font-size: 0.8rem; padding: 6px 8px; }
       .coords-box button { padding: 6px 8px; font-size: 0.78rem; }
@@ -266,6 +287,7 @@
       </div>
     </div>
     <button class="locate-button" id="locateButton" type="button"> 🧭 </button>
+    <button class="sat-toggle" id="satToggle" type="button" aria-pressed="false">🛰 Satellite: Off</button>
     <div class="coords-box">
       <input id="coordsInput" type="text" placeholder="Paste lat, lon" aria-label="Latitude and longitude" />
       <button id="coordsGo" type="button">Go</button>
@@ -285,10 +307,38 @@
     document.getElementById('zoomOut').addEventListener('click', () => map.zoomOut());
     document.getElementById('zoomIn').addEventListener('click', () => map.zoomIn());
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 18,
     }).addTo(map);
+
+    // Satellite imagery (Esri World Imagery) with a road and place-name overlay on top.
+    const satelliteLayer = L.layerGroup([
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics, and the GIS User Community',
+        maxZoom: 18,
+      }),
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 18,
+        opacity: 0.9,
+      }),
+    ]);
+    const satToggle = document.getElementById('satToggle');
+    function setSatellite(on) {
+      if (on) {
+        map.removeLayer(streetLayer);
+        satelliteLayer.addTo(map);
+      } else {
+        map.removeLayer(satelliteLayer);
+        streetLayer.addTo(map);
+      }
+      satToggle.classList.toggle('active', on);
+      satToggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+      satToggle.textContent = on ? '🛰 Satellite: On' : '🛰 Satellite: Off';
+      try { localStorage.setItem('paddlePlanner.satellite', on ? '1' : '0'); } catch (e) { /* storage may be blocked */ }
+    }
+    satToggle.addEventListener('click', () => setSatellite(!map.hasLayer(satelliteLayer)));
+    try { if (localStorage.getItem('paddlePlanner.satellite') === '1') setSatellite(true); } catch (e) { /* ignore */ }
 
     // Optional weather radar overlay (IEM NEXRAD composite + HRRR forecast)
     const radarLayer = L.tileLayer('https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png', {
