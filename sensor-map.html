@@ -793,13 +793,13 @@
       ]);
       if (water.status === 'fulfilled') {
         if (water.value === 'skip') {
-          setPopupValue(levelEl, 'Live data is on the source site — tap the station link above');
+          setPopupValue(levelEl, 'No current reading available — try the station link above');
         } else {
           const r = water.value;
-          setPopupValue(levelEl, r ? (r.customText ? `${r.customText} · ${shortTime(r.time)}` : `${r.label}: ${r.value} ${r.unit} · ${shortTime(r.time)}`) : 'No live reading');
+          setPopupValue(levelEl, r ? (r.customText ? `${r.customText} · ${shortTime(r.time)}` : `${r.label}: ${r.value} ${r.unit} · ${shortTime(r.time)}`) : "This station isn't reporting right now.");
         }
       } else {
-        setPopupValue(levelEl, 'Unavailable', true);
+        setPopupValue(levelEl, 'No current reading available — try the station link above');
       }
       if (weather.status === 'fulfilled') {
         setPopupValue(weatherEl, weatherText(weather.value));
