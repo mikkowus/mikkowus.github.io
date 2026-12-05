@@ -1,5 +1,4 @@
-﻿Name,Notes,Latitude,Longitude,Method,Google Maps URL
-,,,,,
+Name,Notes,Latitude,Longitude,Method,Google Maps URL
 Rainbow Bend State Forest Campground,,44.6697377,-84.4177964,Google canonical URL + verified,https://www.google.com/maps/place/Rainbow+Bend+State+Forest+Campground/data=!4m2!3m1!1s0x882065987cfadbe1:0x40ff890d184b7e97
 "44°40'35.8""N 84°32'52.4""W",,44.6766125,-84.5478871,Direct KML URL,"https://www.google.com/maps/search/44.6766125,-84.5478871"
 Grayling City Park,,44.6599493,-84.7132973,Google canonical URL + verified,https://www.google.com/maps/place/Grayling+City+Park/data=!4m2!3m1!1s0x882011474b7b6319:0x42876f98b4b00cbf
@@ -177,7 +176,7 @@ Erie Canal Boat Company,,43.1028579,-77.4431996,Google canonical URL + verified,
 Water’s Edge Campground,,42.2462666,-75.8301809,Google canonical URL + verified,https://www.google.com/maps/place/Water%E2%80%99s+Edge+Campground/data=!4m2!3m1!1s0x89daf92940481b6d:0x6333b822ee8e05cd
 Marathon Civic Center,,42.4391558,-76.0339778,Google canonical URL + verified,https://www.google.com/maps/place/Marathon+Civic+Center/data=!4m2!3m1!1s0x89da5cfc6fc40001:0x4abb73ef610b84a3
 Town of Cortlandville River Access and Parking,,42.614852,-73.9708125,Google canonical URL,https://www.google.com/maps/place/Town+of+Cortlandville+River+Access+and+Parking/data=!4m2!3m1!1s0x89da6a2f906fe3b9:0xbb4ef2939a116ef5
-Yaman Park,"the best water level is between 3.5 ft and 5 ft",42.6096461,-76.1590194,Google canonical URL + verified,https://www.google.com/maps/place/Yaman+Park/data=!4m2!3m1!1s0x89da6b73bdde67cd:0x4f4c7f7feaedf55b
+Yaman Park,the best water level is between 3.5 ft and 5 ft,42.6096461,-76.1590194,Google canonical URL + verified,https://www.google.com/maps/place/Yaman+Park/data=!4m2!3m1!1s0x89da6b73bdde67cd:0x4f4c7f7feaedf55b
 Seven Valleys New Tech Academy,,42.5996874,-76.1594159,Google canonical URL + verified,https://www.google.com/maps/place/Seven+Valleys+New+Tech+Academy/data=!4m2!3m1!1s0x89c2c882a835d027:0x4489c5e7ea1e13f5
 Andrew R. Fuller Park,"Over 7 mph, have a cover with a proboat",42.7600689,-76.2679614,Google canonical URL + verified,https://www.google.com/maps/place/Andrew+R.+Fuller+Park/data=!4m2!3m1!1s0x89da11d9d3a2cd0f:0x23f114633b377a09
 "Oak Island, Waterloo NY",,42.9011611,-76.8670229,Google canonical URL + verified,"https://www.google.com/maps/place/Oak+Island,+Waterloo+NY/data=!4m2!3m1!1s0x89d0c85e8a294705:0xaf4aa95de6ed0aa6"
@@ -196,7 +195,7 @@ Dorchester Park,,42.3539931,-75.9696328,Google canonical URL + verified,https://
 Zaveral Racing Equipment Inc.,,42.3667545,-75.244296,Google canonical URL + verified,https://www.google.com/maps/place/Zaveral+Racing+Equipment+Inc./data=!4m2!3m1!1s0x89dba2b0af64d887:0x2406624e06cd8974
 Owasco Flats Nature Preserve,,42.754922,-76.4644712,Google canonical URL + verified,https://www.google.com/maps/place/Owasco+Flats+Nature+Preserve/data=!4m2!3m1!1s0x89d0a0ac8d2aabd5:0x4a9b0d15f233ee8b
 "42°26'22.3""N 76°30'58.4""W",,42.439529,-76.516218,Direct KML URL,"https://www.google.com/maps/search/42.439529,-76.516218"
-"42°40'34.3""N 76°04'25.9""W","Ice cream shop across the bridge on Route 13.",42.676185,-76.073859,Direct KML URL,"https://www.google.com/maps/search/42.676185,-76.073859"
+"42°40'34.3""N 76°04'25.9""W",Ice cream shop across the bridge on Route 13.,42.676185,-76.073859,Direct KML URL,"https://www.google.com/maps/search/42.676185,-76.073859"
 Saco River access,,43.8797798,-70.8028945,Google canonical URL + verified,https://www.google.com/maps/place/Saco+River+access/data=!4m2!3m1!1s0x4cb2fc2234b2d521:0xf54dbfe542015758
 "43°57'20.0""N 70°52'59.7""W",,43.955549,-70.883249,Direct KML URL,"https://www.google.com/maps/search/43.955549,-70.883249"
 Walker's Bridge,,44.0287132,-70.9200515,Google canonical URL + verified,https://www.google.com/maps/place/Walker's+Bridge/data=!4m2!3m1!1s0x4cb3a90dfc8adb67:0x51a1a932e1893260
@@ -205,10 +204,11 @@ High Tor West River Unit WMA,,42.6511317,-77.3398734,Google canonical URL + veri
 "30°23'10.5""N 83°10'00.7""W",,30.386254,-83.166867,Direct KML URL,"https://www.google.com/maps/search/30.386254,-83.166867"
 Dropped pin,,44.2055601,-74.3250941,Direct KML URL,"https://www.google.com/maps/search/44.2055601,-74.3250941"
 Dropped pin,,42.8305165,-73.9896118,Direct KML URL,"https://www.google.com/maps/search/42.8305165,-73.9896118"
-Pine barrens, "Good in higer water, and in a C1",39.6602586,-74.5254574,Direct KML URL,"https://www.google.com/maps/search/39.6602586,-74.5254574"
-DeRuyter Lake, "$3 fee...", 42.8010, -75.8872, hand inserted, "https://www.google.com/maps/place/42%C2%B048'03.3%22N+75%C2%B053'13.8%22W/@42.8009149,-75.8884349"
-Otselic river, "Probably only good in high water", 42.582583, -75.864972, hand inserted, "https://www.google.com/maps/place/42%C2%B034'57.3%22N+75%C2%B051'53.9%22W/@42.5824161,-75.8650743,260m"
-"A park Chittenango river", "Scout. Probably a high water only river", 42.441957, -75.596377, hand added, "https://www.google.com/maps/place/42%C2%B026'31.3%22N+75%C2%B035'47.1%22W/@42.4420288,-75.5970604,222m"
-Otselic river, "scouting needed", 42.598389, -75.840667, added by hand, "https://www.google.com/maps/place/42%C2%B035'54.2%22N+75%C2%B050'26.4%22W/@42.5983889,-75.8406667,17z/data=!3m1!4b1!4m4!3m3!8m2!3d42.5983889!4d-75.8406667"
+Pine barrens," ""Good in higer water"," and in a C1""",39.6602586,-74.5254574,Direct KML URL,"https://www.google.com/maps/search/39.6602586,-74.5254574"
+DeRuyter Lake," ""$3 fee...""", 42.8010, -75.8872, hand inserted," ""https://www.google.com/maps/place/42%C2%B048'03.3%22N+75%C2%B053'13.8%22W/@42.8009149","-75.8884349"""
+Otselic river," ""Probably only good in high water""", 42.582583, -75.864972, hand inserted," ""https://www.google.com/maps/place/42%C2%B034'57.3%22N+75%C2%B051'53.9%22W/@42.5824161",-75.8650743,"260m"""
+A park Chittenango river," ""Scout. Probably a high water only river""", 42.441957, -75.596377, hand added," ""https://www.google.com/maps/place/42%C2%B026'31.3%22N+75%C2%B035'47.1%22W/@42.4420288",-75.5970604,"222m"""
+Otselic river," ""scouting needed""", 42.598389, -75.840667, added by hand," ""https://www.google.com/maps/place/42%C2%B035'54.2%22N+75%C2%B050'26.4%22W/@42.5983889",-75.8406667,"17z/data=!3m1!4b1!4m4!3m3!8m2!3d42.5983889!4d-75.8406667"""
 Tully Lake Boat Launch,"Carry-in hand launch, parking for about 15 cars. 2099 Friendly Shores Rd, Tully NY. About 6 miles around if you hug the shoreline (5.9 mi shoreline, 234 acres, 1.7 mi long, per NY DEC). Motors up to 7.5 hp allowed. Flat lake, no river gauge.",42.7726782,-76.133537,hand added,"https://www.google.com/maps/search/42.7726782,-76.133537"
 "42°42'31.5""N 76°09'06.0""W",,42.708742,-76.151658,hand added,"https://www.google.com/maps/search/42.708742,-76.151658"
+"Owasco Inlet, Moravia (Route 38)",Only good in high water. Don't know what level it needs.,42.716499,-76.436758,hand added,"https://www.google.com/maps/search/42.716499,-76.436758"
