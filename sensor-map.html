@@ -739,6 +739,33 @@
       return { customText: parts.join(' · '), time: p.DATETIME_LST || p.DATETIME };
     }
 
+    // Snapshot file built server-side by a scheduled robot
+    // (tools/snapshot_canada.py): readings for stations the browser
+    // cannot read directly — CEHQ (no CORS) and ECCC stations with no
+    // real-time feed (latest daily mean instead). Fetched lazily, once.
+    let canadaSnapshotPromise = null;
+    function loadCanadaSnapshot() {
+      if (!canadaSnapshotPromise) {
+        canadaSnapshotPromise = fetch('canada_readings.json')
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data) => (data && data.readings) || {})
+          .catch(() => ({}));
+      }
+      return canadaSnapshotPromise;
+    }
+
+    async function snapshotReading(site) {
+      const snap = await loadCanadaSnapshot();
+      const e = snap[site.site_no];
+      if (!e) return null;
+      const parts = [];
+      if (e.level_m != null) parts.push(`Level ${e.level_m} m`);
+      if (e.discharge_cms != null) parts.push(`Discharge ${e.discharge_cms} m³/s`);
+      if (!parts.length) return null;
+      if (e.kind === 'daily-mean') parts.push('(daily mean)');
+      return { customText: parts.join(' · '), time: e.datetime_iso };
+    }
+
     async function loadSensorSite(site, marker) {
       const popup = marker.getPopup();
       const content = popup?.getContent();
@@ -748,9 +775,18 @@
       setPopupValue(levelEl, 'Loading…');
       setPopupValue(weatherEl, 'Loading…');
       setPopupValue(windEl, 'Loading…');
-      const readingPromise = site._source === 'ECCC'
-        ? fetchEcccReading(site)
-        : (site._source && site._source !== 'USGS') ? Promise.resolve('skip') : fetchSensorReading(site);
+      const readingPromise = (async () => {
+        if (site._source === 'CEHQ') {
+          return (await snapshotReading(site)) || 'skip';
+        }
+        if (site._source === 'ECCC') {
+          const live = await fetchEcccReading(site).catch(() => null);
+          if (live) return live;
+          return snapshotReading(site);
+        }
+        if (site._source && site._source !== 'USGS') return 'skip';
+        return fetchSensorReading(site);
+      })();
       const [water, weather] = await Promise.allSettled([
         readingPromise,
         fetchWind(parseFloat(site.latitude), parseFloat(site.longitude)),
