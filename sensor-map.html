@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sensor Map — Every Water Sensor</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #eef4fb; }
+    #map { position: absolute; inset: 0; }
+    .topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      min-height: 50px;
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: rgba(14, 46, 87, 0.305);
+      color: white;
+      z-index: 1000;
+      box-shadow: 0 10px 36px rgba(3, 12, 31, 0.066);
+    }
+    .topbar .brand { font-size: 1.1rem; font-weight: 700; letter-spacing: 0.02em; }
+    .topbar .subtitle { color: #d2e3ff; font-size: 0.95rem; margin-left: auto; }
+    .topbar a { color: #a9cfff; text-decoration: none; font-weight: 600; }
+    /* Buy Me a Coffee widget defaults to a fixed floating button; pin it inline in the topbar instead */
+    .bmc-btn-container {
+      position: static !important;
+      display: inline-flex !important;
+      width: auto !important;
+      height: auto !important;
+      margin: 0 !important;
+      box-shadow: none !important;
+      transform: scale(0.7) !important;
+      transform-origin: left center !important;
+    }
+    .map-controls-bottom {
+      --toolbar-action-height: 32px;
+      position: fixed;
+      left: 18px;
+      right: 18px;
+      bottom: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      z-index: 1000;
+      pointer-events: none;
+    }
+    .map-controls-bottom > * { pointer-events: auto; }
+    .map-zoom-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      box-sizing: border-box;
+      height: var(--toolbar-action-height);
+      padding: 0 4px;
+      border-radius: 10px;
+      background: rgba(14, 46, 87, 0.94);
+      box-shadow: 0 8px 24px rgba(3, 12, 31, 0.2);
+    }
+    .map-zoom-controls button {
+      width: 26px;
+      height: 100%;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: #fff;
+      font-size: 1.25rem;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .map-zoom-controls button:hover { background: rgba(255, 255, 255, 0.15); }
+    .radar-controls {
+      --radar-control-height: 34px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      flex: 0 0 108px;
+      width: 108px;
+    }
+    .radar-toggle {
+      display: inline-flex;
+      box-sizing: border-box;
+      align-items: center;
+      gap: 8px;
+      justify-content: center;
+      height: var(--radar-control-height);
+      padding: 7px 14px;
+      width: 100%;
+      border: 2px solid #dc2626;
+      border-radius: 999px;
+      background: rgba(220, 38, 38, 0.41);
+      color: #ffe4e6;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease;
+      user-select: none;
+    }
+    .radar-toggle:hover { background: rgba(220, 38, 38, 0.45); }
+    .radar-toggle.active { background: #dc2626; border-color: #ef4444; color: white; }
+    .locate-button {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 7px;
+      border: 2px solid #2563eb;
+      border-radius: 999px;
+      background: rgba(37, 99, 235, 0.55);
+      color: #dbeafe;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease;
+      user-select: none;
+    }
+    .locate-button:hover { background: rgba(37, 99, 235, 0.75); }
+    .sat-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 6px 12px;
+      border: 2px solid #15803d;
+      border-radius: 999px;
+      background: rgba(21, 128, 61, 0.45);
+      color: #dcfce7;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .sat-toggle:hover { background: rgba(21, 128, 61, 0.65); }
+    .sat-toggle.active { background: #15803d; border-color: #22c55e; color: #fff; }
+    .locate-button.active { background: #2563eb; border-color: #3b82f6; color: white; }
+    .coords-box {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: 2px;
+    }
+    .coords-box input {
+      width: 100px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      background: rgba(14, 46, 87, 0.547);
+      color: #fff;
+      font-size: 0.88rem;
+      outline: none;
+    }
+    .coords-box input::placeholder { color: rgba(219, 234, 254, 0.8); }
+    .coords-box input:focus {
+      border-color: #93c5fd;
+      box-shadow: 0 0 0 2px rgba(147, 197, 253, 0.28);
+    }
+    .coords-box button {
+      height: var(--toolbar-action-height);
+      padding: 7px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.5);
+      background: rgba(14, 46, 87, 0.85);
+      color: #fff;
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .coords-box button:hover { background: rgba(14, 46, 87, 1); }
+    .fc-stepper {
+      position: static;
+      display: none;
+      box-sizing: border-box;
+      align-items: center;
+      gap: 2px;
+      background: rgba(14, 46, 87, 0.508);
+      height: var(--radar-control-height);
+      padding: 0 6px;
+      width: 100%;
+      border-radius: 999px;
+      box-shadow: 0 8px 24px rgba(3, 12, 31, 0.2);
+      z-index: 1000;
+    }
+    .fc-stepper button {
+      border: none;
+      background: transparent;
+      color: #fff;
+      font-size: 1.2rem;
+      font-weight: 700;
+      line-height: 1;
+      width: auto;
+      flex: 1 1 0;
+      height: 100%;
+      border-radius: 50%;
+      cursor: pointer;
+      user-select: none;
+    }
+    .fc-stepper button:hover { background: rgba(255,255,255,0.15); }
+    .fc-stepper .fc-value {
+      color: #d2e3ff;
+      font-size: 0.85rem;
+      font-weight: 700;
+      min-width: 0;
+      flex: 1 1 0;
+      text-align: center;
+    }
+    @media (max-width: 640px) {
+      .topbar { padding: 8px 10px; gap: 8px; min-height: 56px; }
+      .topbar .brand { font-size: 0.95rem; }
+      .topbar .subtitle { display: none; }
+      .radar-toggle { font-size: 0.8rem; padding: 6px 10px; }
+      .radar-controls { --radar-control-height: 30px; }
+      .map-controls-bottom { --toolbar-action-height: 28px; left: 8px; right: 8px; bottom: 68px; gap: 6px; }
+      .locate-button { flex: 0 0 auto; font-size: 0.8rem; padding: 6px 10px; }
+      .sat-toggle { flex: 0 0 auto; font-size: 0.8rem; padding: 6px 10px; }
+      .coords-box { min-width: 0; flex: 1 1 auto; }
+      .coords-box input { width: 100%; min-width: 0; font-size: 0.8rem; padding: 6px 8px; }
+      .coords-box button { padding: 6px 8px; font-size: 0.78rem; }
+      .status-box { top: 80px; left: 8px; right: 8px; bottom: auto; max-width: none; }
+    }
+    .leaflet-popup-content-wrapper { border-radius: 14px; border: 1px solid rgba(255,255,255,0.88); box-shadow: 0 10px 28px rgba(0,0,0,0.18); }
+    .leaflet-popup-content { margin: 10px 12px; line-height: 1.3; }
+    /* Bigger close "x" so it is easy to hit with a finger */
+    .leaflet-container a.leaflet-popup-close-button { width: 40px; height: 40px; top: 0; right: 0; font: 22px/40px system-ui, sans-serif; color: #50637b; }
+    .wind-popup { width: 236px; max-width: calc(100vw - 64px); font-family: system-ui, sans-serif; font-size: 0.85rem; color: #14233a; }
+    .wind-popup .title { font-size: 0.95rem; font-weight: 700; line-height: 1.25; margin: 0 28px 4px 0; }
+    .wind-popup .title a { color: inherit; }
+    .wind-popup .sub { color: #50637b; font-size: 0.78rem; margin: -2px 0 4px; }
+    .wind-popup .sub a { color: #1d4ed8; }
+    .wind-popup .note { background: #eff6ff; border-left: 3px solid #2563eb; padding: 4px 8px; margin: 2px 0 6px; border-radius: 4px; font-size: 0.8rem; color: #1e40af; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .wind-popup .rows { display: grid; grid-template-columns: auto 1fr; gap: 3px 8px; margin: 4px 0 0; }
+    .wind-popup .k { color: #0f4c81; font-weight: 600; }
+    .wind-popup .v { overflow-wrap: anywhere; }
+    .wind-popup .v.err { color: #a00; }
+    .wind-popup .detail { color: #5b7281; font-size: 0.78rem; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    /* Notes and forecast text: cut to three lines, tap to read it all */
+    .wind-popup .clamp { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .wind-popup .clamp.open { display: block; -webkit-line-clamp: unset; overflow: visible; max-height: 45vh; overflow-y: auto; }
+    .wind-popup .more-toggle { display: none; width: 100%; min-height: 36px; margin: -4px 0 0; padding: 0 2px; border: 0; background: transparent; color: #1d4ed8; font: 600 0.8rem system-ui, sans-serif; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .wind-popup .more-toggle.show { display: block; }
+    .wind-popup .coords { color: #50637b; font-size: 0.75rem; margin-top: 6px; }
+    .wind-popup .actions { display: flex; gap: 6px; margin-top: 6px; }
+    .wind-popup .actions a,
+    .wind-popup .actions button { flex: 1 1 0; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 8px; border-radius: 10px; font: 600 0.85rem system-ui, sans-serif; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .wind-popup .actions a { background: #0f4c81; border: 1px solid #0f4c81; color: #fff; }
+    .wind-popup .actions button { background: #f1f5f9; border: 1px solid #cbd5e1; color: #14233a; }
+    .status-box {
+      position: fixed;
+      top: 104px;
+      left: 18px;
+      padding: 12px 14px;
+      background: rgba(255,255,255,0.95);
+      border-radius: 14px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.12);
+      color: #172a44;
+      font-size: 0.95rem;
+      z-index: 1000;
+      max-width: 340px;
+    }
+    .legend-box { position: absolute; top: 64px; right: 10px; background: rgba(255,255,255,0.92); border-radius: 12px; padding: 8px 11px; font: 0.8rem system-ui, sans-serif; color: #172a44; z-index: 1000; box-shadow: 0 6px 18px rgba(0,0,0,0.15); line-height: 1.65; }
+    .legend-box .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid; margin-right: 6px; vertical-align: -1px; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <a href="index.html">Home</a>
+    <div class="brand">Sensor Map</div>
+    <script type="text/javascript" src="https://cdnjs.buymeacoffee.com/1.0.0/button.prod.min.js" data-name="bmc-button" data-slug="mikkowus" data-color="#FFDD00" data-emoji="💲" data-font="Cookie" data-text="Buy me Pizza 🍕" data-outline-color="#000000" data-font-color="#000000" data-coffee-color="#ffffff" ></script>
+  </div>
+  <div id="map"></div>
+  <div class="map-controls-bottom">
+    <div class="radar-controls">
+      <button class="radar-toggle" id="radarToggle" type="button">Radar: Off</button>
+      <div class="fc-stepper" id="fcStepper">
+        <button type="button" id="fcMinus" aria-label="Earlier forecast">−</button>
+        <span class="fc-value" id="fcValue">0h</span>
+        <button type="button" id="fcPlus" aria-label="Later forecast">+</button>
+      </div>
+    </div>
+    <button class="locate-button" id="locateButton" type="button"> 🧭 </button>
+    <button class="sat-toggle" id="satToggle" type="button" aria-pressed="false">🛰 Satellite: Off</button>
+    <div class="coords-box">
+      <input id="coordsInput" type="text" placeholder="Paste lat, lon" aria-label="Latitude and longitude" />
+      <button id="coordsGo" type="button">Go</button>
+    </div>
+    <div class="map-zoom-controls" aria-label="Map zoom controls">
+      <button id="zoomOut" type="button" aria-label="Zoom out">−</button>
+      <button id="zoomIn" type="button" aria-label="Zoom in">+</button>
+    </div>
+  </div>
+  <div class="legend-box" id="legend">
+    <div><span class="dot" style="background:#dc2626;border-color:#f59e0b"></span>Stream gage</div>
+    <div><span class="dot" style="background:#14b8a6;border-color:#0f766e"></span>Lake / reservoir</div>
+    <div><span class="dot" style="background:#7c3aed;border-color:#c4b5fd"></span>Groundwater well</div>
+    <div><span class="dot" style="background:#0284c7;border-color:#bae6fd"></span>Weather station</div>
+    <div><span class="dot" style="background:#64748b;border-color:#cbd5e1"></span>Other sensor</div>
+  </div>
+  <div class="status-box" id="status">Loading sensors…</div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  <script>
+    const statusEl = document.getElementById('status');
+    const map = L.map('map', { zoomControl: false }).setView([42.9, -75.7], 7);
+    document.getElementById('zoomOut').addEventListener('click', () => map.zoomOut());
+    document.getElementById('zoomIn').addEventListener('click', () => map.zoomIn());
+
+    const streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 18,
+    }).addTo(map);
+
+    // Satellite imagery (Esri World Imagery) with a road and place-name overlay on top.
+    const satelliteLayer = L.layerGroup([
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics, and the GIS User Community',
+        maxZoom: 18,
+      }),
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 18,
+        opacity: 0.9,
+      }),
+    ]);
+    const satToggle = document.getElementById('satToggle');
+    function setSatellite(on) {
+      if (on) {
+        map.removeLayer(streetLayer);
+        satelliteLayer.addTo(map);
+      } else {
+        map.removeLayer(satelliteLayer);
+        streetLayer.addTo(map);
+      }
+      satToggle.classList.toggle('active', on);
+      satToggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+      satToggle.textContent = on ? '🛰 Satellite: On' : '🛰 Satellite: Off';
+      try { localStorage.setItem('sensorMap.satellite', on ? '1' : '0'); } catch (e) { /* storage may be blocked */ }
+    }
+    satToggle.addEventListener('click', () => setSatellite(!map.hasLayer(satelliteLayer)));
+    try { if (localStorage.getItem('sensorMap.satellite') === '1') setSatellite(true); } catch (e) { /* ignore */ }
+
+    // Optional weather radar overlay (IEM NEXRAD composite + HRRR forecast)
+    const radarLayer = L.tileLayer('https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png', {
+      attribution: 'Radar &copy; <a href="https://mesonet.agron.iastate.edu/">IEM NEXRAD</a>',
+      opacity: 0.6,
+      maxZoom: 15,
+      maxNativeZoom: 8,
+      zIndex: 500,
+    });
+
+    function hrrrForecastLayer(min) {
+      const f = String(min).padStart(4, '0');
+      return L.tileLayer(`https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/hrrr::REFD-F${f}-0/{z}/{x}/{y}.png`, {
+        attribution: 'Forecast &copy; <a href="https://rapidrefresh.noaa.gov/hrrr/">HRRR</a> via <a href="https://mesonet.agron.iastate.edu/">IEM</a>',
+        opacity: 0.6,
+        maxZoom: 15,
+        maxNativeZoom: 8,
+        zIndex: 500,
+      });
+    }
+
+    const radarToggle = document.getElementById('radarToggle');
+    const coordsInput = document.getElementById('coordsInput');
+    const coordsGo = document.getElementById('coordsGo');
+    const fcStepper = document.getElementById('fcStepper');
+    const fcMinus = document.getElementById('fcMinus');
+    const fcPlus = document.getElementById('fcPlus');
+    const fcValue = document.getElementById('fcValue');
+    const stepMinutes = 60;
+    const maxMinutes = 6 * stepMinutes;
+    let forecastMin = 0;
+    let radarOn = false;
+    let currentRadarLayer = null;
+
+    function setRadarLayer(layer) {
+      if (currentRadarLayer) map.removeLayer(currentRadarLayer);
+      currentRadarLayer = layer;
+      currentRadarLayer.addTo(map);
+    }
+    
+
+    function selectForecast(min) {
+      forecastMin = min;
+      fcValue.textContent = min === 0 ? '0' : `+${min / stepMinutes}h`;
+      if (min === 0) {
+        setRadarLayer(radarLayer);
+        loadStatus('Weather radar overlay enabled (IEM NEXRAD current).');
+      } else {
+        setRadarLayer(hrrrForecastLayer(min));
+        loadStatus(`Weather radar forecast enabled (HRRR +${min / stepMinutes}h).`);
+      }
+    }
+
+    radarToggle.addEventListener('click', () => {
+      radarOn = !radarOn;
+      if (radarOn) {
+        fcStepper.style.display = 'flex';
+        selectForecast(0);
+        radarToggle.classList.add('active');
+        radarToggle.textContent = 'Radar: On';
+      } else {
+        fcStepper.style.display = 'none';
+        if (currentRadarLayer) map.removeLayer(currentRadarLayer);
+        currentRadarLayer = null;
+        radarToggle.classList.remove('active');
+        radarToggle.textContent = 'Radar: Off';
+        loadStatus('Weather radar overlay disabled.');
+      }
+    });
+
+    fcMinus.addEventListener('click', () => {
+      if (!radarOn) return;
+      selectForecast(Math.max(0, forecastMin - stepMinutes));
+    });
+
+    fcPlus.addEventListener('click', () => {
+      if (!radarOn) return;
+      selectForecast(Math.min(maxMinutes, forecastMin + stepMinutes));
+    });
+
+    // Locate button: center the map on the user's position
+    const locateButton = document.getElementById('locateButton');
+    locateButton.addEventListener('click', async () => {
+      locateButton.textContent = '🧭!';
+      try {
+        const pos = await getCurrentPosition();
+        map.setView([pos.coords.latitude, pos.coords.longitude], 11);
+        locateButton.textContent = '🧭';
+        loadStatus(`Centered on your location (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`);
+        setTimeout(() => { locateButton.textContent = '🧭'; }, 2500);
+      } catch (err) {
+        locateButton.textContent = '🧭';
+        loadStatus(`Location error: ${err.message}`);
+      }
+    });
+
+    let clickMarker = null;
+    let statusHideTimer = null;
+
+    const gaugeIcon = L.divIcon({
+      html: '<div style="width:12px;height:12px;border-radius:50%;background:#dc2626;border:2px solid #f59e0b;box-shadow:0 1px 4px rgba(0,0,0,0.25);"></div>',
+      className: '',
+      iconSize: [12, 12],
+      iconAnchor: [6, 6],
+    });
+
+    const lakeGaugeIcon = L.divIcon({
+      html: '<div style="width:12px;height:12px;border-radius:50%;background:#14b8a6;border:2px solid #0f766e;box-shadow:0 1px 4px rgba(0,0,0,0.25);"></div>',
+      className: '',
+      iconSize: [12, 12],
+      iconAnchor: [6, 6],
+    });
+
+    function loadStatus(text) {
+      statusEl.textContent = text;
+      statusEl.style.display = 'block';
+      if (statusHideTimer) clearTimeout(statusHideTimer);
+      statusHideTimer = setTimeout(() => {
+        statusEl.style.display = 'none';
+      }, 3000);
+    }
+
+    function formatWindDirection(deg) {
+      if (!deg && deg !== 0) return 'Unknown';
+      const d = Number(deg);
+      if (Number.isNaN(d)) return 'Unknown';
+      const sectors = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+      const index = Math.round(((d % 360) / 22.5)) % 16;
+      return `${sectors[index]} (${d}°)`;
+    }
+
+    const escapeHtml = (str) => String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    // Coordinates line plus two finger-sized buttons, shared by every popup.
+    function popupActionsHtml(lat, lon) {
+      const la = Number(lat);
+      const lo = Number(lon);
+      return `
+        <div class="coords">${la.toFixed(5)}, ${lo.toFixed(5)}</div>
+        <div class="actions">
+          <a href="https://www.google.com/maps/search/${la},${lo}" target="_blank" rel="noopener">Google Maps</a>
+          <button class="copy-coords-btn" data-lat="${la}" data-lon="${lo}" type="button">Copy coords</button>
+        </div>`;
+    }
+
+    function popupRowsHtml(rows) {
+      return `<div class="rows">${rows.map(([label, cls]) => `<span class="k">${label}</span><span class="v ${cls}">Loading…</span>`).join('')}</div>`;
+    }
+
+    function setPopupValue(el, text, isError) {
+      if (!el) return;
+      el.textContent = text;
+      el.classList.toggle('err', !!isError);
+    }
+
+    // Let a clamped notes or forecast box open to full length on tap, and close on a second tap.
+    function wireExpandable(box, popup) {
+      if (!box) return;
+      if (box.dataset.expandWired === '1') {
+        box.classList.remove('open');
+        box._refreshExpand();
+        return;
+      }
+      box.dataset.expandWired = '1';
+      box.classList.add('clamp');
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'more-toggle';
+      box.after(toggle);
+      const refresh = () => {
+        const open = box.classList.contains('open');
+        const cut = box.scrollHeight > box.clientHeight + 1;
+        toggle.classList.toggle('show', open || cut);
+        toggle.textContent = open ? 'Show less ▴' : 'Show more ▾';
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      };
+      const flip = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!toggle.classList.contains('show')) return;
+        box.classList.toggle('open');
+        refresh();
+        popup.update();
+        if (typeof popup._adjustPan === 'function') popup._adjustPan();
+      };
+      box.addEventListener('click', flip);
+      toggle.addEventListener('click', flip);
+      box._refreshExpand = refresh;
+      requestAnimationFrame(refresh);
+    }
+
+    function weatherText(w) {
+      return [`${w.temperature}°${w.unit}`, w.short, w.humidity != null ? `${w.humidity}% humidity` : ''].filter(Boolean).join(', ');
+    }
+
+    function windText(w) {
+      const dir = Number(w.windDirection) >= 0 ? ` / ${formatWindDirection(w.windDirection)}` : '';
+      return `${w.windSpeed} ${w.windDirection || ''}${dir}`.trim();
+    }
+
+    function makeWindPopup(lat, lon) {
+      const container = document.createElement('div');
+      container.className = 'wind-popup';
+
+      container.innerHTML = `
+        <div class="title">Wind here</div>
+        <div class="wind-status">${popupRowsHtml([['Weather', 'wind-weather'], ['Wind', 'wind-wind']])}<div class="detail"></div></div>
+        ${popupActionsHtml(lat, lon)}
+      `;
+      const status = container.querySelector('.wind-status');
+      L.DomEvent.disableClickPropagation(container);
+      return { container, status };
+    }
+
+    async function copyTextToClipboard(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return;
+      }
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+
+    async function handleCopyCoords(buttonEl) {
+      const lat = Number(buttonEl.dataset.lat);
+      const lon = Number(buttonEl.dataset.lon);
+      if (Number.isNaN(lat) || Number.isNaN(lon)) {
+        loadStatus('Could not copy coordinates from this popup.');
+        return;
+      }
+      const text = `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+      const original = buttonEl.textContent;
+      try {
+        await copyTextToClipboard(text);
+        buttonEl.textContent = 'Copied';
+        loadStatus(`Copied ${text}`);
+      } catch (err) {
+        buttonEl.textContent = 'Failed';
+        loadStatus('Clipboard permission denied. Copy manually from popup.');
+      }
+      setTimeout(() => {
+        buttonEl.textContent = original;
+      }, 1200);
+    }
+
+    async function fetchWind(lat, lon) {
+      const pointRes = await fetch(`https://api.weather.gov/points/${lat.toFixed(4)},${lon.toFixed(4)}`);
+      if (!pointRes.ok) throw new Error('Weather point lookup failed');
+      const pointData = await pointRes.json();
+      const forecastUrl = pointData.properties?.forecastHourly || pointData.properties?.forecast;
+      if (!forecastUrl) throw new Error('No forecast available for this location');
+      const forecastRes = await fetch(forecastUrl);
+      if (!forecastRes.ok) throw new Error('Weather forecast fetch failed');
+      const forecastData = await forecastRes.json();
+      const now = forecastData.properties?.periods?.[0];
+      if (!now) throw new Error('No forecast periods returned');
+      return {
+        temperature: now.temperature,
+        unit: now.temperatureUnit,
+        short: now.shortForecast,
+        humidity: now.relativeHumidity?.value,
+        windSpeed: now.windSpeed,
+        windDirection: now.windDirection,
+        detailed: now.detailedForecast,
+      };
+    }
+
+    function updatePopupContent(statusEl, windData) {
+      setPopupValue(statusEl.querySelector('.wind-weather'), weatherText(windData));
+      setPopupValue(statusEl.querySelector('.wind-wind'), windText(windData));
+      const detail = statusEl.querySelector('.detail');
+      if (detail) {
+        detail.textContent = windData.detailed || '';
+        if (detail._refreshExpand) requestAnimationFrame(detail._refreshExpand);
+      }
+    }
+
+    const PARAM_LABELS = {
+      '00065': 'Gage height',
+      '00060': 'Discharge',
+      '62614': 'Lake elevation (NGVD29)',
+      '62615': 'Lake elevation (NAVD88)',
+      '72019': 'Depth to water',
+      '62610': 'Groundwater level',
+      '62611': 'Groundwater level',
+    };
+    const READING_PREFS = {
+      stream: ['00065', '00060'],
+      lake: ['62614', '62615', '00065'],
+      groundwater: ['72019', '62610', '62611', '00065'],
+      weather: [],
+      other: ['00065', '00060'],
+    };
+    const CATEGORY_LABELS = {
+      stream: 'Stream gage',
+      lake: 'Lake / reservoir',
+      groundwater: 'Groundwater well',
+      weather: 'Weather station',
+      other: 'Sensor',
+    };
+
+    function sensorCategory(site) {
+      const t = String(site.site_type || '').toUpperCase();
+      if (t.startsWith('ST')) return 'stream';
+      if (t === 'LK') return 'lake';
+      if (t.startsWith('GW')) return 'groundwater';
+      if (t === 'AT') return 'weather';
+      return 'other';
+    }
+
+    function dotIcon(fill, border) {
+      return L.divIcon({
+        html: `<div style="width:12px;height:12px;border-radius:50%;background:${fill};border:2px solid ${border};box-shadow:0 1px 4px rgba(0,0,0,0.25);"></div>`,
+        className: '',
+        iconSize: [12, 12],
+        iconAnchor: [6, 6],
+      });
+    }
+    const SENSOR_ICONS = {
+      stream: gaugeIcon,
+      lake: lakeGaugeIcon,
+      groundwater: dotIcon('#7c3aed', '#c4b5fd'),
+      weather: dotIcon('#0284c7', '#bae6fd'),
+      other: dotIcon('#64748b', '#cbd5e1'),
+    };
+
+    function buildSensorPopup(site) {
+      const container = document.createElement('div');
+      container.className = 'wind-popup';
+      const cat = sensorCategory(site);
+      const params = (site._params || []).map((p) => (PARAM_LABELS[p] ? `${PARAM_LABELS[p]} (${p})` : p)).join(', ');
+      container.innerHTML = `
+        <div class="title">${escapeHtml(site.station_name || 'Sensor')}</div>
+        <div class="sub">${site._link ? `<a href="${site._link}" target="_blank" rel="noopener noreferrer">${escapeHtml(site._source || 'USGS')} ${escapeHtml(site.site_no)}</a>` : escapeHtml(site.site_no)}</div>
+        <div class="sub">${CATEGORY_LABELS[cat]} · ${escapeHtml(site.state || '')}${params ? ` · Measures: ${escapeHtml(params)}` : ''}</div>
+        ${popupRowsHtml([['Reading', 'sensor-reading'], ['Weather', 'sensor-weather'], ['Wind', 'sensor-wind']])}
+        ${popupActionsHtml(site.latitude, site.longitude)}
+      `;
+      L.DomEvent.disableClickPropagation(container);
+      return container;
+    }
+
+    async function fetchSensorReading(site) {
+      const prefs = READING_PREFS[sensorCategory(site)] || [];
+      if (!prefs.length) return null;
+      const have = site._params || [];
+      let candidates = prefs.filter((p) => !have.length || have.includes(p));
+      if (!candidates.length) candidates = prefs;
+      const url = `https://waterservices.usgs.gov/nwis/iv/?format=json&sites=${encodeURIComponent(site.site_no)}&parameterCd=${candidates.join(',')}&siteStatus=active`;
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Failed to fetch reading');
+      const data = await response.json();
+      const series = data.value?.timeSeries || [];
+      for (const parm of candidates) {
+        const ts = series.find((s) => s.variable?.variableCode?.[0]?.value === parm);
+        const reading = ts?.values?.[0]?.value?.[0];
+        if (reading && reading.value !== '-999999') {
+          return { label: PARAM_LABELS[parm] || parm, value: reading.value, unit: ts.variable?.unit?.unitCode || '', time: reading.dateTime };
+        }
+      }
+      return null;
+    }
+
+    function shortTime(iso) {
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '';
+      return d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    }
+
+    async function loadSensorSite(site, marker) {
+      const popup = marker.getPopup();
+      const content = popup?.getContent();
+      const levelEl = content?.querySelector('.sensor-reading');
+      const weatherEl = content?.querySelector('.sensor-weather');
+      const windEl = content?.querySelector('.sensor-wind');
+      setPopupValue(levelEl, 'Loading…');
+      setPopupValue(weatherEl, 'Loading…');
+      setPopupValue(windEl, 'Loading…');
+      const readingPromise = (site._source && site._source !== 'USGS')
+        ? Promise.resolve('skip')
+        : fetchSensorReading(site);
+      const [water, weather] = await Promise.allSettled([
+        readingPromise,
+        fetchWind(parseFloat(site.latitude), parseFloat(site.longitude)),
+      ]);
+      if (water.status === 'fulfilled') {
+        if (water.value === 'skip') {
+          setPopupValue(levelEl, 'Live reading not wired for this source yet');
+        } else {
+          const r = water.value;
+          setPopupValue(levelEl, r ? `${r.label}: ${r.value} ${r.unit} · ${shortTime(r.time)}` : 'No live reading');
+        }
+      } else {
+        setPopupValue(levelEl, 'Unavailable', true);
+      }
+      if (weather.status === 'fulfilled') {
+        setPopupValue(weatherEl, weatherText(weather.value));
+        setPopupValue(windEl, windText(weather.value));
+      } else {
+        setPopupValue(weatherEl, weather.reason?.message || 'Unavailable', true);
+        setPopupValue(windEl, 'n/a', true);
+      }
+      if (popup) popup.update();
+    }
+
+    async function showWindAt(lat, lon) {
+      if (clickMarker) {
+        clickMarker.remove();
+      }
+
+      const { container, status } = makeWindPopup(lat, lon);
+      clickMarker = L.marker([lat, lon]).addTo(map);
+      clickMarker.bindPopup(container).openPopup();
+      loadStatus('Loading wind data...');
+
+      try {
+        const windData = await fetchWind(lat, lon);
+        updatePopupContent(status, windData);
+        clickMarker.getPopup().setContent(container).update();
+        loadStatus(`Wind at ${lat.toFixed(4)}, ${lon.toFixed(4)} loaded`);
+      } catch (err) {
+        setPopupValue(status.querySelector('.wind-weather'), err.message, true);
+        setPopupValue(status.querySelector('.wind-wind'), 'n/a', true);
+        clickMarker.getPopup().setContent(container).update();
+        loadStatus('Unable to load wind data');
+        console.error(err);
+      }
+    }
+
+    function parseCoordsInput(rawText) {
+      const original = String(rawText || '').trim();
+      if (!original) {
+        return { error: 'Paste a latitude/longitude first.' };
+      }
+
+      // Normalize uncommon minus symbols and strip common wrappers.
+      const cleaned = original
+        .replace(/[−–—]/g, '-')
+        .replace(/[()\[\]{}]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      function applyHemisphere(value, hemi) {
+        if (!hemi) return value;
+        const h = hemi.toUpperCase();
+        if (h === 'S' || h === 'W') return -Math.abs(value);
+        if (h === 'N' || h === 'E') return Math.abs(value);
+        return value;
+      }
+
+      function dmsToDecimal(deg, min, sec, hemi) {
+        const d = Number(deg);
+        const m = Number(min || 0);
+        const s = Number(sec || 0);
+        const value = d + (m / 60) + (s / 3600);
+        return applyHemisphere(value, hemi);
+      }
+
+      const dmsMatches = [...cleaned.matchAll(/(\d{1,3})\s*(?:°|deg)?\s*(\d{1,2})?\s*(?:['']|min|mins|minute|minutes)?\s*(\d+(?:\.\d+)?)?\s*(?:"|″|sec|secs|second|seconds)?\s*([NSEW])/gi)];
+      if (dmsMatches.length >= 2) {
+        const [latMatch, lonMatch] = dmsMatches;
+        const lat = dmsToDecimal(latMatch[1], latMatch[2], latMatch[3], latMatch[4]);
+        const lon = dmsToDecimal(lonMatch[1], lonMatch[2], lonMatch[3], lonMatch[4]);
+        if (Number.isNaN(lat) || Number.isNaN(lon)) {
+          return { error: 'Could not parse DMS coordinates.' };
+        }
+        if (Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+          return { error: 'Coordinates are outside valid ranges.' };
+        }
+        return { lat, lon };
+      }
+
+      const labeledLat = cleaned.match(/\b(?:lat|latitude)\s*[:=]?\s*(-?\d+(?:\.\d+)?)\s*([NS])?/i);
+      const labeledLon = cleaned.match(/\b(?:lon|long|lng|longitude)\s*[:=]?\s*(-?\d+(?:\.\d+)?)\s*([EW])?/i);
+      if (labeledLat && labeledLon) {
+        const lat = applyHemisphere(Number(labeledLat[1]), labeledLat[2]);
+        const lon = applyHemisphere(Number(labeledLon[1]), labeledLon[2]);
+        if (Number.isNaN(lat) || Number.isNaN(lon)) {
+          return { error: 'Could not parse numbers from labeled coordinates.' };
+        }
+        if (Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+          return { error: 'Coordinates are outside valid ranges.' };
+        }
+        return { lat, lon };
+      }
+
+      const hemispheres = [];
+      let withHemispheres = cleaned.replace(/(-?\d+(?:\.\d+)?)\s*([NSEW])\b/gi, (_, num, hemi) => {
+        hemispheres.push(hemi.toUpperCase());
+        return String(applyHemisphere(Number(num), hemi));
+      });
+
+      withHemispheres = withHemispheres.replace(/\s+/g, ' ');
+      const numericTokens = withHemispheres.match(/-?\d+(?:\.\d+)?/g) || [];
+      if (numericTokens.length < 2) {
+        return { error: 'Need two numbers like 42.95, -75.84.' };
+      }
+
+      let lat = Number(numericTokens[0]);
+      let lon = Number(numericTokens[1]);
+      if (Number.isNaN(lat) || Number.isNaN(lon)) {
+        return { error: 'Could not parse numeric coordinates.' };
+      }
+
+      const latHemi = hemispheres.find((h) => h === 'N' || h === 'S');
+      const lonHemi = hemispheres.find((h) => h === 'E' || h === 'W');
+      if (latHemi) lat = applyHemisphere(lat, latHemi);
+      if (lonHemi) lon = applyHemisphere(lon, lonHemi);
+
+      // If values look swapped (e.g. "-75.8, 42.9"), fix automatically.
+      if (((Math.abs(lat) > 90 && Math.abs(lon) <= 90) || (lat < -90 || lat > 90) && (lon >= -90 && lon <= 90))) {
+        const temp = lat;
+        lat = lon;
+        lon = temp;
+      }
+
+      if (Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+        return { error: 'Coordinates are outside valid ranges.' };
+      }
+
+      return { lat, lon };
+    }
+
+    function goToPastedCoords() {
+      const parsed = parseCoordsInput(coordsInput.value);
+      if (parsed.error) {
+        loadStatus(`${parsed.error} Try: 42.95, -75.84 or lat:42.95 lon:-75.84`);
+        return;
+      }
+      map.setView([parsed.lat, parsed.lon], 11);
+      showWindAt(parsed.lat, parsed.lon);
+    }
+
+    coordsGo.addEventListener('click', goToPastedCoords);
+    coordsInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        goToPastedCoords();
+      }
+    });
+
+    // cluster group for all sensor pins
+    const clusterGroup = L.markerClusterGroup({
+      disableClusteringAtZoom: 9,
+      spiderfyOnMaxZoom: true,
+    });
+    map.addLayer(clusterGroup);
+
+    async function loadSensors() {
+      const files = ['sensors_master_all.json', 'sensors_master.json'];
+      let data = null;
+      for (const f of files) {
+        try {
+          const res = await fetch(f);
+          if (res.ok) { data = await res.json(); break; }
+        } catch (e) { /* try the next file */ }
+      }
+      if (!data) {
+        loadStatus('Unable to load the sensor list.');
+        return;
+      }
+      const counts = {};
+      const markers = [];
+      data.forEach((site) => {
+        const lat = parseFloat(site.latitude);
+        const lon = parseFloat(site.longitude);
+        if (Number.isNaN(lat) || Number.isNaN(lon)) return;
+        site._link = site.usgs_url || site.url || '';
+        site._source = site.source || (site.usgs_url ? 'USGS' : '');
+        site._params = String(site.parameters || '').split(',').map((p) => p.trim()).filter(Boolean);
+        const cat = sensorCategory(site);
+        counts[cat] = (counts[cat] || 0) + 1;
+        const marker = L.marker([lat, lon], { icon: SENSOR_ICONS[cat] });
+        marker.bindPopup(buildSensorPopup(site), { minWidth: 220, maxWidth: 300 });
+        marker.on('popupopen', () => {
+          marker.openPopup();
+          loadSensorSite(site, marker);
+        });
+        markers.push(marker);
+      });
+      clusterGroup.addLayers(markers);
+      loadStatus(`Loaded ${markers.length} sensors (${counts.stream || 0} stream, ${counts.lake || 0} lake, ${counts.groundwater || 0} groundwater, ${counts.weather || 0} weather, ${counts.other || 0} other). Click a pin for live data.`);
+    }
+
+    function getCurrentPosition() {
+      return new Promise((resolve, reject) => {
+        if (!navigator.geolocation) return reject(new Error('Geolocation not supported'));
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          timeout: 10000,
+          maximumAge: 300000,
+        });
+      });
+    }
+
+    map.on('click', (event) => {
+      const { lat, lng } = event.latlng;
+      showWindAt(lat, lng);
+    });
+
+    map.on('popupopen', (event) => {
+      const popupEl = event.popup?.getElement();
+      if (!popupEl) return;
+      popupEl.querySelectorAll('.wind-popup .note, .wind-popup .detail').forEach((box) => wireExpandable(box, event.popup));
+      const copyButtons = popupEl.querySelectorAll('.copy-coords-btn');
+      copyButtons.forEach((btn) => {
+        if (btn.dataset.copyBound === '1') return;
+        btn.dataset.copyBound = '1';
+        btn.addEventListener('click', (clickEvent) => {
+          clickEvent.preventDefault();
+          clickEvent.stopPropagation();
+          handleCopyCoords(btn);
+        });
+      });
+    });
+
+    loadStatus('Click anywhere on the map to view current wind conditions.');
+    loadSensors();
+  </script>
+</body>
+</html>
