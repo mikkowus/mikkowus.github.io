@@ -724,6 +724,21 @@
       return d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     }
 
+    async function fetchEcccReading(site) {
+      const url = `https://api.weather.gc.ca/collections/hydrometric-realtime/items?STATION_NUMBER=${encodeURIComponent(site.site_no)}&limit=1&sortby=-DATETIME`;
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Failed to fetch reading');
+      const data = await response.json();
+      const f = data.features?.[0];
+      if (!f) return null;
+      const p = f.properties || {};
+      const parts = [];
+      if (p.LEVEL != null) parts.push(`Level ${p.LEVEL} m`);
+      if (p.DISCHARGE != null) parts.push(`Discharge ${p.DISCHARGE} m³/s`);
+      if (!parts.length) return null;
+      return { customText: parts.join(' · '), time: p.DATETIME_LST || p.DATETIME };
+    }
+
     async function loadSensorSite(site, marker) {
       const popup = marker.getPopup();
       const content = popup?.getContent();
@@ -733,9 +748,9 @@
       setPopupValue(levelEl, 'Loading…');
       setPopupValue(weatherEl, 'Loading…');
       setPopupValue(windEl, 'Loading…');
-      const readingPromise = (site._source && site._source !== 'USGS')
-        ? Promise.resolve('skip')
-        : fetchSensorReading(site);
+      const readingPromise = site._source === 'ECCC'
+        ? fetchEcccReading(site)
+        : (site._source && site._source !== 'USGS') ? Promise.resolve('skip') : fetchSensorReading(site);
       const [water, weather] = await Promise.allSettled([
         readingPromise,
         fetchWind(parseFloat(site.latitude), parseFloat(site.longitude)),
@@ -745,7 +760,7 @@
           setPopupValue(levelEl, 'Live reading not wired for this source yet');
         } else {
           const r = water.value;
-          setPopupValue(levelEl, r ? `${r.label}: ${r.value} ${r.unit} · ${shortTime(r.time)}` : 'No live reading');
+          setPopupValue(levelEl, r ? (r.customText ? `${r.customText} · ${shortTime(r.time)}` : `${r.label}: ${r.value} ${r.unit} · ${shortTime(r.time)}`) : 'No live reading');
         }
       } else {
         setPopupValue(levelEl, 'Unavailable', true);
@@ -753,6 +768,9 @@
       if (weather.status === 'fulfilled') {
         setPopupValue(weatherEl, weatherText(weather.value));
         setPopupValue(windEl, windText(weather.value));
+      } else if (site._source === 'ECCC' || site._source === 'CEHQ') {
+        setPopupValue(weatherEl, 'Not available in Canada');
+        setPopupValue(windEl, 'n/a');
       } else {
         setPopupValue(weatherEl, weather.reason?.message || 'Unavailable', true);
         setPopupValue(windEl, 'n/a', true);
