@@ -757,7 +757,7 @@
       ]);
       if (water.status === 'fulfilled') {
         if (water.value === 'skip') {
-          setPopupValue(levelEl, 'Live reading not wired for this source yet');
+          setPopupValue(levelEl, 'Live data is on the source site — tap the station link above');
         } else {
           const r = water.value;
           setPopupValue(levelEl, r ? (r.customText ? `${r.customText} · ${shortTime(r.time)}` : `${r.label}: ${r.value} ${r.unit} · ${shortTime(r.time)}`) : 'No live reading');
