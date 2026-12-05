@@ -445,6 +445,13 @@
       iconAnchor: [6, 6],
     });
 
+    const lakeGaugeIcon = L.divIcon({
+      html: '<div style="width:12px;height:12px;border-radius:50%;background:#14b8a6;border:2px solid #0f766e;box-shadow:0 1px 4px rgba(0,0,0,0.25);"></div>',
+      className: '',
+      iconSize: [12, 12],
+      iconAnchor: [6, 6],
+    });
+
     function loadStatus(text) {
       statusEl.textContent = text;
       statusEl.style.display = 'block';
@@ -652,8 +659,44 @@
       }
     }
 
-    async function fetchGaugeWaterHeight(siteNo) {
-      const url = `https://waterservices.usgs.gov/nwis/iv/?format=json&sites=${encodeURIComponent(siteNo)}&parameterCd=00065&siteStatus=active`;
+    async function fetchLakeSites() {
+      // Lake/reservoir stations (siteType=LK) report surface elevation
+      // (62614 NGVD29, or 62615 NAVD88), not gage height — query in that
+      // preference order and tag each site with the parameter to read.
+      const parms = ['62614', '62615', '00065'];
+      const bySite = new Map();
+      for (const parm of parms) {
+        try {
+          const url = `https://waterservices.usgs.gov/nwis/site/?format=rdb&stateCd=NY&siteType=LK&parameterCd=${parm}&siteStatus=active`;
+          const response = await fetch(url);
+          if (!response.ok) continue;
+          const sites = parseRdb(await response.text());
+          sites.forEach((site) => {
+            if (!bySite.has(site.site_no)) {
+              site._lake = true;
+              site._parm = parm;
+              bySite.set(site.site_no, site);
+            }
+          });
+        } catch (err) {
+          console.warn(`USGS lake fetch failed for parameter ${parm}`, err);
+        }
+      }
+      if (bySite.size) return [...bySite.values()];
+      try {
+        const fallback = await fetch('usgs-ny-lake-sites.json');
+        if (!fallback.ok) throw new Error('Lake fallback JSON not found');
+        const data = await fallback.json();
+        data.forEach((site) => { site._lake = true; site._parm = site.parm_cd || '00065'; });
+        return data;
+      } catch (err) {
+        console.error('Lake fallback failed', err);
+        return [];
+      }
+    }
+
+    async function fetchGaugeWaterHeight(siteNo, parm) {
+      const url = `https://waterservices.usgs.gov/nwis/iv/?format=json&sites=${encodeURIComponent(siteNo)}&parameterCd=${encodeURIComponent(parm || '00065')}&siteStatus=active`;
       const response = await fetch(url);
       if (!response.ok) throw new Error('Failed to fetch water height');
       const data = await response.json();
@@ -692,12 +735,12 @@
       setPopupValue(weatherEl, 'Loading…');
       setPopupValue(windEl, 'Loading…');
       const [water, weather] = await Promise.allSettled([
-        fetchGaugeWaterHeight(site.site_no),
+        fetchGaugeWaterHeight(site.site_no, site._parm),
         fetchWind(parseFloat(site.dec_lat_va), parseFloat(site.dec_long_va)),
       ]);
       if (water.status === 'fulfilled') {
         const r = water.value;
-        setPopupValue(levelEl, r ? `${r.value} ft · ${shortTime(r.time)}` : 'No live reading');
+        setPopupValue(levelEl, r ? `${site._lake ? 'Elev. ' : ''}${r.value} ft · ${shortTime(r.time)}` : 'No live reading');
       } else {
         setPopupValue(levelEl, 'Unavailable', true);
       }
@@ -857,13 +900,15 @@
     async function loadGaugeMarkers() {
       try {
         const sites = await fetchGaugeSites();
+        const lakeSites = await fetchLakeSites().catch(() => []);
+        const allSites = sites.concat(lakeSites);
         const markers = [];
 
-        sites.forEach((site) => {
+        allSites.forEach((site) => {
           const lat = parseFloat(site.dec_lat_va);
           const lon = parseFloat(site.dec_long_va);
           if (Number.isNaN(lat) || Number.isNaN(lon)) return;
-          const marker = L.marker([lat, lon], { icon: gaugeIcon });
+          const marker = L.marker([lat, lon], { icon: site._lake ? lakeGaugeIcon : gaugeIcon });
           marker.bindPopup(buildGaugePopup(site), { minWidth: 200, maxWidth: 280 });
           marker.on('popupopen', () => {
             marker.openPopup();
@@ -873,7 +918,7 @@
         });
 
         clusterGroup.addLayers(markers);
-        loadStatus(`Loaded ${sites.length} NY USGS gauges. Click a marker for status. Click anywhere else for wind.`);
+        loadStatus(`Loaded ${allSites.length} NY USGS gauges (${lakeSites.length} lake). Click a marker for status. Click anywhere else for wind.`);
       } catch (err) {
         console.error(err);
         loadStatus('Unable to load NY USGS gauges. USGS service may be unavailable.');

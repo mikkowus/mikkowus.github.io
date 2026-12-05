@@ -1,0 +1,254 @@
+[
+ {
+  "site_no": "01304250",
+  "station_nm": "LAUREL LAKE NEAR MATTITUCK NY",
+  "dec_lat_va": 40.979694,
+  "dec_long_va": -72.554778,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "0130469525",
+  "station_nm": "Hook Pond (QW Site 10) at East Hampton, NY",
+  "dec_lat_va": 40.953083,
+  "dec_long_va": -72.184389,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "01304705",
+  "station_nm": "GEORGICA POND NEAR APAQUOQUE NY",
+  "dec_lat_va": 40.933194,
+  "dec_long_va": -72.224444,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "0131079450",
+  "station_nm": "HEMPSTEAD LAKE AT HEMPSTEAD NY",
+  "dec_lat_va": 40.672806,
+  "dec_long_va": -73.646917,
+  "parm_cd": "62615"
+ },
+ {
+  "site_no": "01311815",
+  "station_nm": "CONSELYEAS POND AT ROSEDALE NY",
+  "dec_lat_va": 40.659083,
+  "dec_long_va": -73.745833,
+  "parm_cd": "62615"
+ },
+ {
+  "site_no": "01311816",
+  "station_nm": "SPRINGFIELD PARK POND AT LAURELTON NY",
+  "dec_lat_va": 40.663028,
+  "dec_long_va": -73.76075,
+  "parm_cd": "62615"
+ },
+ {
+  "site_no": "01311820",
+  "station_nm": "BAISLEY POND AT SOUTH OZONE PARK NY",
+  "dec_lat_va": 40.676167,
+  "dec_long_va": -73.784667,
+  "parm_cd": "62615"
+ },
+ {
+  "site_no": "01314500",
+  "station_nm": "INDIAN LAKE NEAR INDIAN LAKE NY",
+  "dec_lat_va": 43.755556,
+  "dec_long_va": -74.276389,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "01323500",
+  "station_nm": "GREAT SACANDAGA LAKE AT CONKLINGVILLE NY",
+  "dec_lat_va": 43.316028,
+  "dec_long_va": -73.927083,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "01330884",
+  "station_nm": "SARATOGA LAKE AT STATE HWY 9P AT SARATOGA LAKE NY",
+  "dec_lat_va": 43.053972,
+  "dec_long_va": -73.721139,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "01343900",
+  "station_nm": "HINCKLEY RESERVOIR AT HINCKLEY NY",
+  "dec_lat_va": 43.312167,
+  "dec_long_va": -75.108028,
+  "parm_cd": "62615"
+ },
+ {
+  "site_no": "01350100",
+  "station_nm": "SCHOHARIE RESERVOIR NEAR GRAND GORGE NY",
+  "dec_lat_va": 42.355722,
+  "dec_long_va": -74.444278,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "01376531",
+  "station_nm": "OHRBACK LAKE AT RICHMOND, STATEN ISLAND NY",
+  "dec_lat_va": 40.589333,
+  "dec_long_va": -74.124611,
+  "parm_cd": "62615"
+ },
+ {
+  "site_no": "01376547",
+  "station_nm": "CLOVE LAKE AT SUNNYSIDE, STATEN ISLAND NY",
+  "dec_lat_va": 40.618306,
+  "dec_long_va": -74.108056,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "01414750",
+  "station_nm": "PEPACTON RESERVOIR NEAR LEWBEACH NY",
+  "dec_lat_va": 42.0875,
+  "dec_long_va": -74.819667,
+  "parm_cd": "62615"
+ },
+ {
+  "site_no": "01423910",
+  "station_nm": "CANNONSVILLE RESERVOIR NEAR KELSEY NY",
+  "dec_lat_va": 42.088806,
+  "dec_long_va": -75.3125,
+  "parm_cd": "62615"
+ },
+ {
+  "site_no": "01435900",
+  "station_nm": "NEVERSINK RESERVOIR NEAR NEVERSINK NY",
+  "dec_lat_va": 41.827889,
+  "dec_long_va": -74.638917,
+  "parm_cd": "62615"
+ },
+ {
+  "site_no": "01499500",
+  "station_nm": "EAST SIDNEY LAKE AT EAST SIDNEY NY",
+  "dec_lat_va": 42.328972,
+  "dec_long_va": -75.230361,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "01511000",
+  "station_nm": "WHITNEY POINT LAKE AT WHITNEY POINT NY",
+  "dec_lat_va": 42.342806,
+  "dec_long_va": -75.965639,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "01521000",
+  "station_nm": "ARKPORT RESERVOIR NEAR ARKPORT NY",
+  "dec_lat_va": 42.394111,
+  "dec_long_va": -77.719,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "01523000",
+  "station_nm": "ALMOND LAKE NEAR ALMOND NY",
+  "dec_lat_va": 42.348111,
+  "dec_long_va": -77.70625,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "03013946",
+  "station_nm": "CHAUTAUQUA LAKE AT BEMUS POINT NY",
+  "dec_lat_va": 42.156444,
+  "dec_long_va": -79.393833,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "04224000",
+  "station_nm": "MOUNT MORRIS LAKE NEAR MOUNT MORRIS NY",
+  "dec_lat_va": 42.732722,
+  "dec_long_va": -77.906833,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "04227980",
+  "station_nm": "CONESUS LAKE NEAR LAKEVILLE NY",
+  "dec_lat_va": 42.79425,
+  "dec_long_va": -77.72075,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "04233500",
+  "station_nm": "CAYUGA INLET (CAYUGA LAKE) AT ITHACA NY",
+  "dec_lat_va": 42.445722,
+  "dec_long_va": -76.512639,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "04235396",
+  "station_nm": "OWASCO LAKE NEAR AUBURN NY",
+  "dec_lat_va": 42.903639,
+  "dec_long_va": -76.539639,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "04238500",
+  "station_nm": "ONONDAGA CR AT FLOOD CTRL DAM AT ONONDAGA NATION",
+  "dec_lat_va": 42.931083,
+  "dec_long_va": -76.172972,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "04240495",
+  "station_nm": "ONONDAGA LAKE AT LIVERPOOL NY",
+  "dec_lat_va": 43.100833,
+  "dec_long_va": -76.211417,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "04253300",
+  "station_nm": "SIXTH LAKE NEAR OLD FORGE NY",
+  "dec_lat_va": 43.745194,
+  "dec_long_va": -74.782639,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "04253400",
+  "station_nm": "FIRST LAKE AT OLD FORGE NY",
+  "dec_lat_va": 43.712667,
+  "dec_long_va": -74.969361,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "04256500",
+  "station_nm": "STILLWATER RESERVOIR NEAR BEAVER RIVER NY",
+  "dec_lat_va": 43.898444,
+  "dec_long_va": -75.050667,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "04278000",
+  "station_nm": "LAKE GEORGE AT ROGERS ROCK NY",
+  "dec_lat_va": 43.808139,
+  "dec_long_va": -73.457889,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "04279085",
+  "station_nm": "LAKE CHAMPLAIN NORTH OF WHITEHALL NY",
+  "dec_lat_va": 43.621889,
+  "dec_long_va": -73.418389,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "04294413",
+  "station_nm": "LAKE CHAMPLAIN AT PORT HENRY NY",
+  "dec_lat_va": 44.05275,
+  "dec_long_va": -73.4535,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "04295000",
+  "station_nm": "RICHELIEU R (LAKE CHAMPLAIN) AT ROUSES POINT NY",
+  "dec_lat_va": 44.996278,
+  "dec_long_va": -73.359806,
+  "parm_cd": "62614"
+ },
+ {
+  "site_no": "410254072275201",
+  "station_nm": "RECHARGE BASIN AT MILL LANE AT PECONIC NY",
+  "dec_lat_va": 41.048528,
+  "dec_long_va": -72.464639,
+  "parm_cd": "62615"
+ }
+]
