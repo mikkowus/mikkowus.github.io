@@ -708,14 +708,18 @@
       if (!response.ok) throw new Error('Failed to fetch reading');
       const data = await response.json();
       const series = data.value?.timeSeries || [];
+      const found = [];
+      let latestTime = null;
       for (const parm of candidates) {
         const ts = series.find((s) => s.variable?.variableCode?.[0]?.value === parm);
         const reading = ts?.values?.[0]?.value?.[0];
         if (reading && reading.value !== '-999999') {
-          return { label: PARAM_LABELS[parm] || parm, value: reading.value, unit: ts.variable?.unit?.unitCode || '', time: reading.dateTime };
+          found.push(`${PARAM_LABELS[parm] || parm}: ${reading.value} ${ts.variable?.unit?.unitCode || ''}`.trim());
+          if (!latestTime || reading.dateTime > latestTime) latestTime = reading.dateTime;
         }
       }
-      return null;
+      if (!found.length) return null;
+      return { customText: found.join(' · '), time: latestTime };
     }
 
     function shortTime(iso) {
