@@ -268,6 +268,9 @@
       z-index: 1000;
       max-width: 340px;
     }
+    .legend-box { position: absolute; top: 64px; right: 10px; background: rgba(255,255,255,0.92); border-radius: 12px; padding: 8px 11px; font: 0.8rem system-ui, sans-serif; color: #172a44; z-index: 1000; box-shadow: 0 6px 18px rgba(0,0,0,0.15); line-height: 1.65; }
+    .legend-box .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid; margin-right: 6px; vertical-align: -1px; }
+    .legend-box .diamond { display: inline-block; width: 10px; height: 10px; border: 2px solid; margin-right: 6px; vertical-align: -1px; transform: rotate(45deg); }
   </style>
 </head>
 <body>
@@ -296,6 +299,14 @@
       <button id="zoomOut" type="button" aria-label="Zoom out">−</button>
       <button id="zoomIn" type="button" aria-label="Zoom in">+</button>
     </div>
+  </div>
+  <div class="legend-box" id="legend">
+    <div><span class="dot" style="background:#dc2626;border-color:#f59e0b"></span>Stream gage</div>
+    <div><span class="dot" style="background:#14b8a6;border-color:#0f766e"></span>Lake / reservoir</div>
+    <div><span class="dot" style="background:#7c3aed;border-color:#c4b5fd"></span>Groundwater well</div>
+    <div><span class="dot" style="background:#0284c7;border-color:#bae6fd"></span>Weather station</div>
+    <div><span class="dot" style="background:#64748b;border-color:#cbd5e1"></span>Other sensor</div>
+    <div><span class="diamond" style="background:#16a34a;border-color:#86efac"></span>Paddle spot</div>
   </div>
   <div class="status-box" id="status">Click any point on the map to load wind data.</div>
 
@@ -623,100 +634,94 @@
       }
     }
 
-    function parseRdb(text) {
-      const lines = text.split(/\r?\n/).filter((line) => line.trim().length > 0 && !line.startsWith('#'));
-      if (lines.length < 2) return [];
-      const header = lines[0].split('\t');
-      return lines.slice(2).map((line) => {
-        const values = line.split('\t');
-        return header.reduce((obj, key, index) => {
-          obj[key] = values[index] === undefined ? '' : values[index];
-          return obj;
-        }, {});
-      }).filter((site) => site.dec_lat_va && site.dec_long_va);
+    const PARAM_LABELS = {
+      '00065': 'Gage height',
+      '00060': 'Discharge',
+      '62614': 'Lake elevation (NGVD29)',
+      '62615': 'Lake elevation (NAVD88)',
+      '72019': 'Depth to water',
+      '62610': 'Groundwater level',
+      '62611': 'Groundwater level',
+    };
+    const READING_PREFS = {
+      stream: ['00065', '00060'],
+      lake: ['62614', '62615', '00065'],
+      groundwater: ['72019', '62610', '62611', '00065'],
+      weather: [],
+      other: ['00065', '00060'],
+    };
+    const CATEGORY_LABELS = {
+      stream: 'Stream gage',
+      lake: 'Lake / reservoir',
+      groundwater: 'Groundwater well',
+      weather: 'Weather station',
+      other: 'Sensor',
+    };
+
+    function sensorCategory(site) {
+      const t = String(site.site_type || '').toUpperCase();
+      if (t.startsWith('ST')) return 'stream';
+      if (t === 'LK') return 'lake';
+      if (t.startsWith('GW')) return 'groundwater';
+      if (t === 'AT') return 'weather';
+      return 'other';
     }
 
-    async function fetchGaugeSites() {
-      const url = 'https://waterservices.usgs.gov/nwis/site/?format=rdb&stateCd=NY&siteType=ST&parameterCd=00065&siteStatus=active';
-      try {
-        const response = await fetch(url);
-        if (!response.ok) throw new Error('Unable to fetch USGS sites');
-        const text = await response.text();
-        const sites = parseRdb(text);
-        if (sites && sites.length) return sites;
-        throw new Error('Parsed zero sites from USGS');
-      } catch (err) {
-        console.warn('USGS fetch failed, falling back to local JSON', err);
-        try {
-          const fallback = await fetch('usgs-ny-sites.json');
-          if (!fallback.ok) throw new Error('Fallback JSON not found');
-          const data = await fallback.json();
-          return data;
-        } catch (err2) {
-          console.error('Fallback failed', err2);
-          return [];
-        }
-      }
+    function dotIcon(fill, border) {
+      return L.divIcon({
+        html: `<div style="width:12px;height:12px;border-radius:50%;background:${fill};border:2px solid ${border};box-shadow:0 1px 4px rgba(0,0,0,0.25);"></div>`,
+        className: '',
+        iconSize: [12, 12],
+        iconAnchor: [6, 6],
+      });
     }
+    const SENSOR_ICONS = {
+      stream: gaugeIcon,
+      lake: lakeGaugeIcon,
+      groundwater: dotIcon('#7c3aed', '#c4b5fd'),
+      weather: dotIcon('#0284c7', '#bae6fd'),
+      other: dotIcon('#64748b', '#cbd5e1'),
+    };
 
-    async function fetchLakeSites() {
-      // Lake/reservoir stations (siteType=LK) report surface elevation
-      // (62614 NGVD29, or 62615 NAVD88), not gage height — query in that
-      // preference order and tag each site with the parameter to read.
-      const parms = ['62614', '62615', '00065'];
-      const bySite = new Map();
-      for (const parm of parms) {
-        try {
-          const url = `https://waterservices.usgs.gov/nwis/site/?format=rdb&stateCd=NY&siteType=LK&parameterCd=${parm}&siteStatus=active`;
-          const response = await fetch(url);
-          if (!response.ok) continue;
-          const sites = parseRdb(await response.text());
-          sites.forEach((site) => {
-            if (!bySite.has(site.site_no)) {
-              site._lake = true;
-              site._parm = parm;
-              bySite.set(site.site_no, site);
-            }
-          });
-        } catch (err) {
-          console.warn(`USGS lake fetch failed for parameter ${parm}`, err);
-        }
-      }
-      if (bySite.size) return [...bySite.values()];
-      try {
-        const fallback = await fetch('usgs-ny-lake-sites.json');
-        if (!fallback.ok) throw new Error('Lake fallback JSON not found');
-        const data = await fallback.json();
-        data.forEach((site) => { site._lake = true; site._parm = site.parm_cd || '00065'; });
-        return data;
-      } catch (err) {
-        console.error('Lake fallback failed', err);
-        return [];
-      }
-    }
-
-    async function fetchGaugeWaterHeight(siteNo, parm) {
-      const url = `https://waterservices.usgs.gov/nwis/iv/?format=json&sites=${encodeURIComponent(siteNo)}&parameterCd=${encodeURIComponent(parm || '00065')}&siteStatus=active`;
-      const response = await fetch(url);
-      if (!response.ok) throw new Error('Failed to fetch water height');
-      const data = await response.json();
-      const timeSeries = data.value?.timeSeries || [];
-      if (timeSeries.length === 0) return null;
-      const reading = timeSeries[0].values?.[0]?.value?.[0];
-      return reading ? { value: reading.value, time: reading.dateTime } : null;
-    }
-
-    function buildGaugePopup(site) {
+    function buildSensorPopup(site) {
       const container = document.createElement('div');
       container.className = 'wind-popup';
+      const cat = sensorCategory(site);
+      const params = (site._params || []).map((p) => (PARAM_LABELS[p] ? `${PARAM_LABELS[p]} (${p})` : p)).join(', ');
       container.innerHTML = `
-        <div class="title">${escapeHtml(site.station_nm || 'USGS gauge')}</div>
-        <div class="sub"><a href="https://waterdata.usgs.gov/monitoring-location/${encodeURIComponent(site.site_no)}/" target="_blank" rel="noopener noreferrer">USGS ${escapeHtml(site.site_no)}</a></div>
-        ${popupRowsHtml([['Level', 'gauge-water-status'], ['Weather', 'gauge-weather-status'], ['Wind', 'gauge-wind-status']])}
-        ${popupActionsHtml(site.dec_lat_va, site.dec_long_va)}
+        <div class="title">${escapeHtml(site.station_name || 'Sensor')}</div>
+        <div class="sub">${site._link ? `<a href="${site._link}" target="_blank" rel="noopener noreferrer">${escapeHtml(site._source || 'USGS')} ${escapeHtml(site.site_no)}</a>` : escapeHtml(site.site_no)}</div>
+        <div class="sub">${CATEGORY_LABELS[cat]} · ${escapeHtml(site.state || '')}${params ? ` · Measures: ${escapeHtml(params)}` : ''}</div>
+        ${popupRowsHtml([['Reading', 'sensor-reading'], ['Weather', 'sensor-weather'], ['Wind', 'sensor-wind']])}
+        ${popupActionsHtml(site.latitude, site.longitude)}
       `;
       L.DomEvent.disableClickPropagation(container);
       return container;
+    }
+
+    async function fetchSensorReading(site) {
+      const prefs = READING_PREFS[sensorCategory(site)] || [];
+      if (!prefs.length) return null;
+      const have = site._params || [];
+      let candidates = prefs.filter((p) => !have.length || have.includes(p));
+      if (!candidates.length) candidates = prefs;
+      const url = `https://waterservices.usgs.gov/nwis/iv/?format=json&sites=${encodeURIComponent(site.site_no)}&parameterCd=${candidates.join(',')}&siteStatus=active`;
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Failed to fetch reading');
+      const data = await response.json();
+      const series = data.value?.timeSeries || [];
+      const found = [];
+      let latestTime = null;
+      for (const parm of candidates) {
+        const ts = series.find((s) => s.variable?.variableCode?.[0]?.value === parm);
+        const reading = ts?.values?.[0]?.value?.[0];
+        if (reading && reading.value !== '-999999') {
+          found.push(`${PARAM_LABELS[parm] || parm}: ${reading.value} ${ts.variable?.unit?.unitCode || ''}`.trim());
+          if (!latestTime || reading.dateTime > latestTime) latestTime = reading.dateTime;
+        }
+      }
+      if (!found.length) return null;
+      return { customText: found.join(' · '), time: latestTime };
     }
 
     function shortTime(iso) {
@@ -725,28 +730,89 @@
       return d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     }
 
-    async function loadGaugeSite(site, marker) {
+    async function fetchEcccReading(site) {
+      const url = `https://api.weather.gc.ca/collections/hydrometric-realtime/items?STATION_NUMBER=${encodeURIComponent(site.site_no)}&limit=1&sortby=-DATETIME`;
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Failed to fetch reading');
+      const data = await response.json();
+      const f = data.features?.[0];
+      if (!f) return null;
+      const p = f.properties || {};
+      const parts = [];
+      if (p.LEVEL != null) parts.push(`Level ${p.LEVEL} m`);
+      if (p.DISCHARGE != null) parts.push(`Discharge ${p.DISCHARGE} m³/s`);
+      if (!parts.length) return null;
+      return { customText: parts.join(' · '), time: p.DATETIME_LST || p.DATETIME };
+    }
+
+    // Snapshot file built server-side by a scheduled robot
+    // (tools/snapshot_canada.py): readings for stations the browser
+    // cannot read directly — CEHQ (no CORS) and ECCC stations with no
+    // real-time feed (latest daily mean instead). Fetched lazily, once.
+    let canadaSnapshotPromise = null;
+    function loadCanadaSnapshot() {
+      if (!canadaSnapshotPromise) {
+        canadaSnapshotPromise = fetch('canada_readings.json')
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data) => (data && data.readings) || {})
+          .catch(() => ({}));
+      }
+      return canadaSnapshotPromise;
+    }
+
+    async function snapshotReading(site) {
+      const snap = await loadCanadaSnapshot();
+      const e = snap[site.site_no];
+      if (!e) return null;
+      const parts = [];
+      if (e.level_m != null) parts.push(`Level ${e.level_m} m`);
+      if (e.discharge_cms != null) parts.push(`Discharge ${e.discharge_cms} m³/s`);
+      if (!parts.length) return null;
+      if (e.kind === 'daily-mean') parts.push('(daily mean)');
+      return { customText: parts.join(' · '), time: e.datetime_iso };
+    }
+
+    async function loadSensorSite(site, marker) {
       const popup = marker.getPopup();
       const content = popup?.getContent();
-      const levelEl = content?.querySelector('.gauge-water-status');
-      const weatherEl = content?.querySelector('.gauge-weather-status');
-      const windEl = content?.querySelector('.gauge-wind-status');
+      const levelEl = content?.querySelector('.sensor-reading');
+      const weatherEl = content?.querySelector('.sensor-weather');
+      const windEl = content?.querySelector('.sensor-wind');
       setPopupValue(levelEl, 'Loading…');
       setPopupValue(weatherEl, 'Loading…');
       setPopupValue(windEl, 'Loading…');
+      const readingPromise = (async () => {
+        if (site._source === 'CEHQ') {
+          return (await snapshotReading(site)) || 'skip';
+        }
+        if (site._source === 'ECCC') {
+          const live = await fetchEcccReading(site).catch(() => null);
+          if (live) return live;
+          return snapshotReading(site);
+        }
+        if (site._source && site._source !== 'USGS') return 'skip';
+        return fetchSensorReading(site);
+      })();
       const [water, weather] = await Promise.allSettled([
-        fetchGaugeWaterHeight(site.site_no, site._parm),
-        fetchWind(parseFloat(site.dec_lat_va), parseFloat(site.dec_long_va)),
+        readingPromise,
+        fetchWind(parseFloat(site.latitude), parseFloat(site.longitude)),
       ]);
       if (water.status === 'fulfilled') {
-        const r = water.value;
-        setPopupValue(levelEl, r ? `${site._lake ? 'Elev. ' : ''}${r.value} ft · ${shortTime(r.time)}` : 'No live reading');
+        if (water.value === 'skip') {
+          setPopupValue(levelEl, 'No current reading available — try the station link above');
+        } else {
+          const r = water.value;
+          setPopupValue(levelEl, r ? (r.customText ? `${r.customText} · ${shortTime(r.time)}` : `${r.label}: ${r.value} ${r.unit} · ${shortTime(r.time)}`) : "This station isn't reporting right now.");
+        }
       } else {
-        setPopupValue(levelEl, 'Unavailable', true);
+        setPopupValue(levelEl, 'No current reading available — try the station link above');
       }
       if (weather.status === 'fulfilled') {
         setPopupValue(weatherEl, weatherText(weather.value));
         setPopupValue(windEl, windText(weather.value));
+      } else if (site._source === 'ECCC' || site._source === 'CEHQ') {
+        setPopupValue(weatherEl, 'Not available in Canada');
+        setPopupValue(windEl, 'n/a');
       } else {
         setPopupValue(weatherEl, weather.reason?.message || 'Unavailable', true);
         setPopupValue(windEl, 'n/a', true);
@@ -890,47 +956,57 @@
       }
     });
 
-    // shared cluster group so paddlespots and gauges cluster together
+    // cluster group for all sensor pins
     const clusterGroup = L.markerClusterGroup({
       disableClusteringAtZoom: 9,
       spiderfyOnMaxZoom: true,
     });
     map.addLayer(clusterGroup);
 
-    async function loadGaugeMarkers() {
-      try {
-        const sites = await fetchGaugeSites();
-        const lakeSites = await fetchLakeSites().catch(() => []);
-        const allSites = sites.concat(lakeSites);
-        const markers = [];
-
-        allSites.forEach((site) => {
-          const lat = parseFloat(site.dec_lat_va);
-          const lon = parseFloat(site.dec_long_va);
-          if (Number.isNaN(lat) || Number.isNaN(lon)) return;
-          const marker = L.marker([lat, lon], { icon: site._lake ? lakeGaugeIcon : gaugeIcon });
-          marker.bindPopup(buildGaugePopup(site), { minWidth: 200, maxWidth: 280 });
-          marker.on('popupopen', () => {
-            marker.openPopup();
-            loadGaugeSite(site, marker);
-          });
-          markers.push(marker);
-        });
-
-        clusterGroup.addLayers(markers);
-        loadStatus(`Loaded ${allSites.length} NY USGS gauges (${lakeSites.length} lake). Click a marker for status. Click anywhere else for wind.`);
-      } catch (err) {
-        console.error(err);
-        loadStatus('Unable to load NY USGS gauges. USGS service may be unavailable.');
+    async function loadSensors() {
+      const files = ['sensors_master_all.json', 'sensors_master.json'];
+      let data = null;
+      for (const f of files) {
+        try {
+          const res = await fetch(f);
+          if (res.ok) { data = await res.json(); break; }
+        } catch (e) { /* try the next file */ }
       }
+      if (!data) {
+        loadStatus('Unable to load the sensor list.');
+        return;
+      }
+      const counts = {};
+      const markers = [];
+      data.forEach((site) => {
+        const lat = parseFloat(site.latitude);
+        const lon = parseFloat(site.longitude);
+        if (Number.isNaN(lat) || Number.isNaN(lon)) return;
+        site._link = site.usgs_url || site.url || '';
+        site._source = site.source || (site.usgs_url ? 'USGS' : '');
+        site._params = String(site.parameters || '').split(',').map((p) => p.trim()).filter(Boolean);
+        const cat = sensorCategory(site);
+        site._category = cat; // kept for a future per-category toggle menu
+        counts[cat] = (counts[cat] || 0) + 1;
+        const marker = L.marker([lat, lon], { icon: SENSOR_ICONS[cat] });
+        marker._sensorCategory = cat; // kept for a future per-category toggle menu
+        marker.bindPopup(buildSensorPopup(site), { minWidth: 220, maxWidth: 300 });
+        marker.on('popupopen', () => {
+          marker.openPopup();
+          loadSensorSite(site, marker);
+        });
+        markers.push(marker);
+      });
+      clusterGroup.addLayers(markers);
+      loadStatus(`Loaded ${markers.length} sensors (${counts.stream || 0} stream, ${counts.lake || 0} lake, ${counts.groundwater || 0} groundwater, ${counts.weather || 0} weather, ${counts.other || 0} other). Click a pin for live data.`);
     }
 
-    // paddlespot icon (blue) and loader
+    // paddlespot icon (green diamond — distinct from every sensor pin) and loader
     const paddlespotIcon = L.divIcon({
-      html: '<div style="width:12px;height:12px;border-radius:50%;background:#2563eb;border:2px solid #60a5fa;box-shadow:0 1px 4px rgba(0,0,0,0.18);"></div>',
+      html: '<div style="width:14px;height:14px;background:#16a34a;border:2px solid #86efac;box-shadow:0 1px 4px rgba(0,0,0,0.25);transform:rotate(45deg);"></div>',
       className: '',
-      iconSize: [12, 12],
-      iconAnchor: [6, 6],
+      iconSize: [14, 14],
+      iconAnchor: [7, 7],
     });
 
     function dmsToDecimal(dms) {
@@ -1123,7 +1199,7 @@
     });
 
     loadStatus('Click anywhere on the map to view current wind conditions.');
-    loadGaugeMarkers();
+    loadSensors();
     loadPaddlespots();
   </script>
 </body>
