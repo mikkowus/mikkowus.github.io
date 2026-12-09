@@ -483,7 +483,7 @@
       }
       .tilt-test[hidden]{ display:none; }
       .tilt-meter{ position:relative; height:16px; border-radius:999px; background:var(--line); margin:8px 10px 4px; }
-      .tilt-meter::before{ content:""; position:absolute; left:50%; top:-4px; bottom:-4px; width:2px; background:var(--muted); opacity:.6; }
+      .tilt-meter::before{ content:""; position:absolute; left:var(--rest, 50%); top:-4px; bottom:-4px; width:2px; background:var(--muted); opacity:.6; }
       .tilt-meter .tilt-dot{
         position:absolute; top:50%; left:50%; width:24px; height:24px; border-radius:50%;
         background:var(--brand); border:3px solid #fff; box-shadow:0 2px 6px rgba(0,0,0,.3);
@@ -1309,11 +1309,9 @@
         updateTimerUI(state.seconds);
         clearInterval(state.timerId);
         state.timerId = setInterval(tickTimer, 100);
-        /* Fresh round: forget any leftover flip gate / smoothing from a
-           previous round so the first word arms against wherever the
-           phone is held now. */
-        tiltNeedsNeutral = false; tiltLockUntil = 0; tiltSmoothed = null;
-        armTiltBaselineSoon();
+        /* Fresh round: forget the learned resting angle so the first
+           word arms against wherever the phone is held now. */
+        resetTiltTracking();
       }
 
       var finalCountHideId = null;
@@ -1404,7 +1402,10 @@
         state.idx++;
         showWord();
         updateScoreChips();
-        armTiltBaselineSoon();
+        /* No tilt reset here on purpose: the resting-angle tracker runs
+           continuously, so tap answers never disturb it, and after a tilt
+           answer the return-to-neutral gate set in judgeTilt governs
+           re-arming on its own. */
       }
       $("btn-correct").addEventListener("click", function(){ answer(true); });
       $("btn-pass").addEventListener("click", function(){ answer(false); });
@@ -1434,7 +1435,7 @@
         }
       }
       $("btn-pause").addEventListener("click", function(){ togglePause(true); });
-      $("btn-resume").addEventListener("click", function(){ togglePause(false); tiltNeedsNeutral = false; tiltLockUntil = 0; armTiltBaselineSoon(); });
+      $("btn-resume").addEventListener("click", function(){ togglePause(false); resetTiltTracking(); });
       $("btn-quit").addEventListener("click", function(){ endRound(); });
 
       function endRound(){
@@ -1517,34 +1518,49 @@
            - devicemotion: accelerationIncludingGravity.z / 9.81
          Michael's mapping: flip DOWN (signal falls) = GOT IT,
          flip UP (signal rises) = PASS. */
-      /* Sensitivity tuning — Michael asked for a noticeably more
-         responsive flip (v17: "the flip is not sensitive enough"), so the
-         gates are loosened from the earlier strict set, but the
-         double-fire protection stays:
-           - THRESHOLD 0.40 (was 0.62): a moderate, deliberate flip counts —
-             roughly half of the signal's -1..1 range, no need for a full
-             swing all the way over.
-           - HOLD 60ms (was 150ms): the flip only has to stay past the
-             threshold for a beat, so quick flips register; the smoothing
-             below still keeps single-sample spikes from firing.
-           - COOLDOWN 800ms (was 1400ms) after every answer.
-           - RETURN-TO-NEUTRAL: after a flip fires, the phone must come
-             back within 0.28 of its pre-flip position before the next
-             flip can arm — the same flip held in place, or wobbling
-             around the flipped position, can never double-fire.
-           - Smoothing: the raw signal is low-pass filtered (0.5/0.5, was
-             0.68/0.32 — lighter now for a faster response) so sensor
-             jitter and shaky hands are averaged out before any of the
-             above is judged. */
-      var TILT_THRESHOLD = 0.40;
-      var TILT_HOLD_MS = 60;
-      var TILT_COOLDOWN_MS = 800;
-      var TILT_REARM_DELAY_MS = 400;
-      var TILT_NEUTRAL_ZONE = 0.28;
-      var tiltBaseline = null, tiltArmedAt = 0, tiltLockUntil = 0, tiltListening = false;
+      /* How flip detection works now (rewritten after Michael's report
+         that flips registered only sometimes, "got caught" without
+         getting gravity right, and the game "didn't know when the phone
+         was at its starting angle"):
+           - The two sensor feeds are never mixed into one filter again.
+             Each keeps its own smoothing. The orientation feed drives
+             detection whenever it is fresh — it is a fused, gravity-only
+             reading. The motion feed is the fallback, and it low-passes
+             the full gravity vector per axis and normalises by its
+             magnitude, so the flip's own shove can't poison the angle
+             the way dividing raw z by 9.81 did (that was the "caught"
+             feeling: mid-flip, linear acceleration bent the reading and
+             the candidate timer reset).
+           - There is NO fixed baseline any more. The game continuously
+             learns the phone's resting angle: whenever the signal holds
+             still for a beat, that still position is "home". A flip is a
+             fast move away from home. After a flip fires, the next one
+             arms when the phone comes back near home — or, if the player
+             is simply holding it still at a slightly different grip,
+             that grip becomes the new home instead of a dead gate that
+             never re-opens (the old fixed-baseline bug: one baseline
+             captured mid-motion, then nothing registered until the phone
+             happened to match it again).
+           - HOLD + COOLDOWN still guard against double-fires, and a
+             held flip can never re-fire: recovery only accepts a
+             position near home, or a still position at most
+             TILT_ADOPT_ZONE away from it — never the flipped pose
+             itself. */
+      var TILT_THRESHOLD = 0.38;    // how far from home a flip must travel
+      var TILT_HOLD_MS = 50;        // ...and stay past it this long
+      var TILT_COOLDOWN_MS = 700;   // minimum gap between tilt answers
+      var TILT_REARM_ZONE = 0.30;   // this close to home = back at the start
+      var TILT_ADOPT_ZONE = 0.45;   // a still grip this close to home can become home
+      var TILT_STABLE_SPREAD = 0.09; // max wobble that still counts as holding still
+      var TILT_STABLE_MS = 400;     // holding still this long adopts the position
+      var tiltRest = null, tiltLockUntil = 0, tiltListening = false;
       var tiltValue = 0, tiltHasData = false, tiltListenSince = 0, tiltRafPending = false;
-      var tiltSmoothed = null, tiltCandidateDir = 0, tiltCandidateSince = 0;
+      var tiltCandidateDir = 0, tiltCandidateSince = 0;
       var tiltNeedsNeutral = false, tiltNeutralRef = 0;
+      var tiltOri = { v: null, at: 0 };  // deviceorientation feed (preferred)
+      /* devicemotion feed: per-axis low-passed gravity + normalised z */
+      var tiltGrav = { x: 0, y: 0, z: 0, at: 0, seeded: false };
+      var tiltWindow = [];               // recent {t, v} samples for stillness checks
       /* iOS permission state. On iPhone/iPad (iOS 13+), Safari won't hand
          over any motion data until the page calls
          DeviceOrientationEvent.requestPermission() /
@@ -1629,76 +1645,138 @@
         if (e.beta === null || e.gamma === null ||
             typeof e.beta === "undefined" || typeof e.gamma === "undefined") return;
         var b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180;
-        feedTilt(Math.cos(b) * Math.cos(g));
+        var raw = Math.cos(b) * Math.cos(g);
+        tiltOri.v = tiltOri.v === null ? raw : tiltOri.v * 0.55 + raw * 0.45;
+        tiltOri.at = Date.now();
+        pushTiltSample(tiltOri.v);
       }
       function onTiltMotion(e){
         var a = e.accelerationIncludingGravity;
-        if (!a || a.z === null || typeof a.z === "undefined") return;
-        var v = a.z / 9.81;
+        if (!a || a.x === null || a.y === null || a.z === null ||
+            typeof a.x === "undefined" || typeof a.y === "undefined" || typeof a.z === "undefined") return;
+        /* Low-pass each axis separately: what survives the filter is
+           gravity; the flip gesture's own acceleration mostly cancels
+           out instead of bending the reading mid-flip. */
+        if (!tiltGrav.seeded){
+          tiltGrav.x = a.x; tiltGrav.y = a.y; tiltGrav.z = a.z; tiltGrav.seeded = true;
+        } else {
+          tiltGrav.x = tiltGrav.x * 0.82 + a.x * 0.18;
+          tiltGrav.y = tiltGrav.y * 0.82 + a.y * 0.18;
+          tiltGrav.z = tiltGrav.z * 0.82 + a.z * 0.18;
+        }
+        tiltGrav.at = Date.now();
+        var mag = Math.sqrt(tiltGrav.x * tiltGrav.x + tiltGrav.y * tiltGrav.y + tiltGrav.z * tiltGrav.z);
+        if (mag < 0.001) return;
+        var v = tiltGrav.z / mag;
         if (v > 1) v = 1;
         if (v < -1) v = -1;
-        feedTilt(v);
+        /* The orientation feed wins while it is fresh — the two feeds
+           are never interleaved into one judgement. */
+        if (Date.now() - tiltOri.at > 1000) pushTiltSample(v);
       }
-      function feedTilt(v){
-        /* Low-pass filter first — everything below judges the smoothed
-           signal, never the raw sample, so shake doesn't count. */
-        if (tiltSmoothed === null){ tiltSmoothed = v; }
-        else { tiltSmoothed = tiltSmoothed * 0.5 + v * 0.5; }
-        tiltValue = tiltSmoothed;
+      function pushTiltSample(s){
+        tiltValue = s;
         tiltHasData = true;
         if (!tiltRafPending){
           tiltRafPending = true;
           requestAnimationFrame(function(){ tiltRafPending = false; paintTiltMeters(); });
         }
-        if (!state.tilt || !state.playing || state.paused) return;
         var now = Date.now();
-        var s = tiltSmoothed;
-        if (tiltBaseline === null){
-          if (tiltNeedsNeutral){
-            /* Still flipped (or wobbling near flipped): wait until the
-               phone is genuinely back near where it started. */
-            if (Math.abs(s - tiltNeutralRef) <= TILT_NEUTRAL_ZONE){
-              tiltNeedsNeutral = false;
-              tiltArmedAt = now + 150;
-            }
-            return;
-          }
-          if (now >= tiltArmedAt){
-            tiltBaseline = s;
+        tiltWindow.push({ t: now, v: s });
+        while (tiltWindow.length && now - tiltWindow[0].t > 800) tiltWindow.shift();
+        if (!state.tilt) return;
+        if (state.playing && !state.paused){ judgeTilt(s, now); return; }
+        if (!state.playing){
+          /* Off-round (home test meter): keep learning where "home" is
+             so the meter's home marker tracks the player's grip. */
+          var stillHome = tiltStillness(now);
+          if (stillHome !== null) tiltRest = stillHome;
+        }
+      }
+      function tiltStillness(now){
+        /* Look at the last TILT_STABLE_MS of samples: if they barely
+           move, the phone is being held still — return their average,
+           otherwise null. Needs enough samples spanning the window so a
+           single quiet instant doesn't count. */
+        var from = now - TILT_STABLE_MS;
+        var sum = 0, n = 0, mn = Infinity, mx = -Infinity, oldest = Infinity;
+        for (var i = 0; i < tiltWindow.length; i++){
+          var p = tiltWindow[i];
+          if (p.t < from) continue;
+          sum += p.v; n++;
+          if (p.v < mn) mn = p.v;
+          if (p.v > mx) mx = p.v;
+          if (p.t < oldest) oldest = p.t;
+        }
+        if (n < 4 || now - oldest < TILT_STABLE_MS * 0.8) return null;
+        if (mx - mn > TILT_STABLE_SPREAD) return null;
+        return sum / n;
+      }
+      function judgeTilt(s, now){
+        var still = tiltStillness(now);
+        if (tiltRest === null){
+          /* No home yet: the first still position is home. */
+          if (still !== null){ tiltRest = still; tiltCandidateDir = 0; tiltCandidateSince = 0; }
+          return;
+        }
+        if (tiltNeedsNeutral){
+          if (Math.abs(s - tiltNeutralRef) <= TILT_REARM_ZONE){
+            /* Back at the starting angle — arm again from there. */
+            tiltNeedsNeutral = false;
+            tiltRest = tiltNeutralRef;
+            tiltCandidateDir = 0; tiltCandidateSince = 0;
+          } else if (still !== null && Math.abs(still - tiltNeutralRef) <= TILT_ADOPT_ZONE){
+            /* The player came back but is holding it a bit differently
+               and holding it still — that grip is home now, rather than
+               a gate that never re-opens. The flipped pose itself is
+               ~0.5–1.0 away, well outside the adopt zone, so a held
+               flip can never sneak in as "home". */
+            tiltNeedsNeutral = false;
+            tiltRest = still;
             tiltCandidateDir = 0; tiltCandidateSince = 0;
           }
           return;
         }
+        /* Armed and holding still somewhere slightly off home:
+           re-centre home on the grip the player actually has. */
+        if (still !== null && Math.abs(still - tiltRest) > 0.04) tiltRest = still;
         if (now < tiltLockUntil){ tiltCandidateDir = 0; tiltCandidateSince = 0; return; }
-        var delta = s - tiltBaseline;
+        var delta = s - tiltRest;
         var dir = 0;
         if (delta >= TILT_THRESHOLD) dir = 1;
         else if (delta <= -TILT_THRESHOLD) dir = -1;
         if (dir === 0){ tiltCandidateDir = 0; tiltCandidateSince = 0; return; }
         if (tiltCandidateDir !== dir){ tiltCandidateDir = dir; tiltCandidateSince = now; return; }
         if (now - tiltCandidateSince < TILT_HOLD_MS) return;
-        /* A firm flip, held — count it, then lock until the phone
-           returns to neutral (handled above via tiltNeedsNeutral). */
-        tiltNeutralRef = tiltBaseline;
+        /* A firm flip, held — count it, then wait for the return
+           (handled above via tiltNeedsNeutral). */
+        tiltNeutralRef = tiltRest;
         tiltNeedsNeutral = true;
         tiltCandidateDir = 0; tiltCandidateSince = 0;
         tiltLockUntil = now + TILT_COOLDOWN_MS;
         answer(dir < 0);
       }
-      function armTiltBaselineSoon(){
-        tiltBaseline = null;
+      function resetTiltTracking(){
+        tiltRest = null;
+        tiltNeedsNeutral = false;
+        tiltLockUntil = 0;
         tiltCandidateDir = 0;
         tiltCandidateSince = 0;
-        tiltArmedAt = Date.now() + TILT_REARM_DELAY_MS;
-        /* Deliberately does NOT clear tiltNeedsNeutral or tiltLockUntil:
-           when this runs from answer() after a tilt flip, the return-to-
-           neutral gate and the cooldown must survive into the next word.
-           For tap answers the gate is already clear, so nothing changes. */
+        /* tiltWindow is kept: samples from the ready/countdown screens
+           (phone already on the forehead) let home lock on the moment
+           play starts, and stale ones age out within 800ms anyway. */
       }
       function paintTiltMeters(){
         var pct = ((tiltValue + 1) / 2) * 100;
         var dots = document.querySelectorAll(".tilt-dot");
         for (var i = 0; i < dots.length; i++){ dots[i].style.left = pct + "%"; }
+        /* The meter's centre tick sits at the learned resting angle, so
+           the player can see where the game thinks "home" is. */
+        if (tiltRest !== null){
+          var rpct = ((tiltRest + 1) / 2) * 100;
+          var meters = document.querySelectorAll(".tilt-meter");
+          for (var j = 0; j < meters.length; j++){ meters[j].style.setProperty("--rest", rpct + "%"); }
+        }
       }
       function tiltStatusKind(){
         if (!state.tilt) return "off";
