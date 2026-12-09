@@ -1398,7 +1398,7 @@
         var play = $("screen-play");
         play.classList.remove("flash-good", "flash-pass"); void play.offsetWidth;
         play.classList.add(gotIt ? "flash-good" : "flash-pass");
-        if (gotIt){ sndCorrect(); vibrate(35); } else { sndPass(); vibrate([30, 40, 30]); }
+        if (gotIt){ sndCorrect(); vibrate(35); } else { sndPass(); vibrate(35); }
         state.idx++;
         showWord();
         updateScoreChips();
@@ -1546,9 +1546,9 @@
              position near home, or a still position at most
              TILT_ADOPT_ZONE away from it — never the flipped pose
              itself. */
-      var TILT_THRESHOLD = 0.38;    // how far from home a flip must travel
-      var TILT_HOLD_MS = 50;        // ...and stay past it this long
-      var TILT_COOLDOWN_MS = 700;   // minimum gap between tilt answers
+      var TILT_THRESHOLD = 0.48;    // how far from home a flip must travel
+      var TILT_HOLD_MS = 80;        // ...and stay past it this long
+      var TILT_COOLDOWN_MS = 800;   // minimum gap between tilt answers
       var TILT_REARM_ZONE = 0.30;   // this close to home = back at the start
       var TILT_ADOPT_ZONE = 0.45;   // a still grip this close to home can become home
       var TILT_STABLE_SPREAD = 0.09; // max wobble that still counts as holding still
