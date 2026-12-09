@@ -268,9 +268,6 @@
       z-index: 1000;
       max-width: 340px;
     }
-    .legend-box { position: absolute; top: 64px; right: 10px; background: rgba(255,255,255,0.92); border-radius: 12px; padding: 8px 11px; font: 0.8rem system-ui, sans-serif; color: #172a44; z-index: 1000; box-shadow: 0 6px 18px rgba(0,0,0,0.15); line-height: 1.65; }
-    .legend-box .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid; margin-right: 6px; vertical-align: -1px; }
-    .legend-box .diamond { display: inline-block; width: 10px; height: 10px; border: 2px solid; margin-right: 6px; vertical-align: -1px; transform: rotate(45deg); }
     .layers-button {
       display: inline-flex;
       align-items: center;
@@ -369,21 +366,13 @@
       <button id="zoomIn" type="button" aria-label="Zoom in">+</button>
     </div>
   </div>
-  <div class="legend-box" id="legend">
-    <div><span class="dot" style="background:#dc2626;border-color:#f59e0b"></span>Stream gage</div>
-    <div><span class="dot" style="background:#14b8a6;border-color:#0f766e"></span>Lake / reservoir</div>
-    <div><span class="dot" style="background:#7c3aed;border-color:#c4b5fd"></span>Groundwater well</div>
-    <div><span class="dot" style="background:#0284c7;border-color:#bae6fd"></span>Weather station</div>
-    <div><span class="dot" style="background:#64748b;border-color:#cbd5e1"></span>Other sensor</div>
-    <div><span class="diamond" style="background:#16a34a;border-color:#86efac"></span>Paddle spot</div>
-  </div>
   <div class="layers-panel" id="layersPanel" role="dialog" aria-label="Map layers">
     <h3>Layers <button type="button" id="layersClose" aria-label="Close layers menu">✕</button></h3>
     <label><input type="checkbox" data-layer="stream" checked> <span class="dot" style="background:#dc2626;border-color:#f59e0b"></span>Stream gauges</label>
     <label><input type="checkbox" data-layer="lake" checked> <span class="dot" style="background:#14b8a6;border-color:#0f766e"></span>Lake gauges</label>
     <label><input type="checkbox" data-layer="groundwater"> <span class="dot" style="background:#7c3aed;border-color:#c4b5fd"></span>Groundwater wells</label>
     <label><input type="checkbox" data-layer="weather"> <span class="dot" style="background:#0284c7;border-color:#bae6fd"></span>Weather stations</label>
-    <label><input type="checkbox" data-layer="other" checked> <span class="dot" style="background:#64748b;border-color:#cbd5e1"></span>Other sensors</label>
+    <label><input type="checkbox" data-layer="other"> <span class="dot" style="background:#64748b;border-color:#cbd5e1"></span>Other sensors</label>
     <label><input type="checkbox" data-layer="paddlespots" checked> <span class="diamond" style="background:#16a34a;border-color:#86efac"></span>Paddle spots</label>
   </div>
   <div class="status-box" id="status">Click any point on the map to load wind data.</div>
@@ -1042,9 +1031,9 @@
     map.addLayer(clusterGroup);
 
     // Layers menu: per-layer marker registry + persisted on/off state.
-    // Groundwater wells and weather stations are off by default.
-    const LAYER_DEFAULTS = { stream: true, lake: true, groundwater: false, weather: false, other: true, paddlespots: true };
-    const LAYERS_STORAGE_KEY = 'paddle-planner-layers-v1';
+    // Groundwater wells, weather stations and other sensors are off by default.
+    const LAYER_DEFAULTS = { stream: true, lake: true, groundwater: false, weather: false, other: false, paddlespots: true };
+    const LAYERS_STORAGE_KEY = 'paddle-planner-layers-v2';
     function loadLayerState() {
       try {
         const saved = JSON.parse(localStorage.getItem(LAYERS_STORAGE_KEY));
