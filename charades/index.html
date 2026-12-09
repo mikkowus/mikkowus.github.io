@@ -488,11 +488,11 @@
                 <label class="switch">
                   <input type="checkbox" id="opt-tilt" checked aria-label="Tilt controls" />
                 </label>
-                <span><span class="tlabel">Tilt controls</span><br /><span class="tsub">Flip up (back) = got it · flip down (forward) = pass (where supported)</span></span>
+                <span><span class="tlabel">Tilt controls</span><br /><span class="tsub">Flip down (forward) = got it · flip up (back) = pass (where supported)</span></span>
               </div>
               <div class="tilt-test" id="tilt-test">
                 <div class="tilt-meter" aria-hidden="true"><span class="tilt-dot"></span></div>
-                <div class="tilt-labels" aria-hidden="true"><span>&#9664; flip down · PASS</span><span>GOT IT · flip up &#9654;</span></div>
+                <div class="tilt-labels" aria-hidden="true"><span>&#9664; flip down · GOT IT</span><span>PASS · flip up &#9654;</span></div>
                 <p class="tilt-status-text" id="tilt-status" role="status">Listening for your phone's motion sensor… flip the phone up and down to test.</p>
               </div>
             </div>
@@ -534,11 +534,13 @@
       <h2>Forehead up!</h2>
       <p>Hold the phone flat against your forehead with the screen facing your friends. They act out the word — no saying the word itself!</p>
       <p id="ready-controls" style="margin-top:14px; font-size:.95rem;"></p>
+      <button class="btn-big" id="btn-tilt-permission" type="button" style="display:none; background:var(--amber); color:#3a2700; box-shadow:0 6px 0 rgba(0,0,0,.28);">Enable Tilt Controls</button>
+      <p id="tilt-permission-note" style="display:none; margin-top:12px; font-size:.95rem;"></p>
       <button class="btn-big" id="btn-ready">I'm Ready</button>
       <button class="btn-ghost" id="btn-fs-ready" type="button">⛶ <span class="fs-label">Full screen</span></button>
       <p class="fs-note" id="fs-note-ready" hidden style="color:rgba(255,255,255,.9);"></p>
       <button class="btn-ghost" id="btn-ready-back">Back to decks</button>
-      <div class="tilt-note" id="tilt-note" style="display:none;">Tilt controls are on: flip the phone <strong>up</strong> (tilt it back) for “Got it”, flip it <strong>down</strong> (tilt it forward) to pass. Flip firmly — small tilts and shakes won't count — and bring the phone back to your forehead between words, or the next flip won't register. If flips don't respond here, this copy of the game is embedded inside another page (the Muse app or a share view) — Chrome and Brave block motion sensors for embedded pages, even in a browser. The installed app runs on its own, full screen, and tilt works there. Playing the downloaded file in Brave? Brave Shields blocks motion sensors there too — turn Shields down for the page (lion icon in the address bar) or open the file in Chrome, where tilt works; the home-screen app installed from Chrome has working tilt as well. Your friends can always tap the buttons instead.</div>
+      <div class="tilt-note" id="tilt-note" style="display:none;">Down = Got it · Up = Pass.</div>
       <div class="ready-tilt-status" id="ready-tilt-status" style="display:none;"></div>
     </section>
 
@@ -563,7 +565,7 @@
       <div class="word-zone" id="word-zone">
         <div class="word" id="word">—</div>
       </div>
-      <div class="tilt-hint" id="play-tilt-hint" style="display:none;">Flip up (back) = got it · Flip down (forward) = pass · or tap the buttons</div>
+      <div class="tilt-hint" id="play-tilt-hint" style="display:none;">Flip down (forward) = got it · Flip up (back) = pass · or tap the buttons</div>
       <div class="play-meter" id="play-tilt-meter" style="display:none;" aria-hidden="true"><div class="tilt-meter"><span class="tilt-dot"></span></div></div>
       <div class="answer-row">
         <button class="btn-answer btn-pass" id="btn-pass">✕ PASS<small>tap if you're stuck</small></button>
@@ -969,6 +971,7 @@
         $("tilt-note").style.display = state.tilt ? "block" : "none";
         showScreen("screen-ready");
         lockLandscape();
+        updateTiltPermissionUI();
         if (state.tilt){ requestTiltPermission(); updateTiltStatus(); }
       });
       $("btn-ready-back").addEventListener("click", function(){ unlockLandscape(); showScreen("screen-home"); });
@@ -1160,6 +1163,7 @@
         state.results = [];
         $("ready-deck").textContent = info.name;
         showScreen("screen-ready");
+        updateTiltPermissionUI();
         if (state.tilt){ requestTiltPermission(); }
       });
       $("btn-change").addEventListener("click", function(){
@@ -1176,8 +1180,8 @@
            - deviceorientation: cos(beta) * cos(gamma)  (the rotation matrix's
              screen-normal component — representation-independent)
            - devicemotion: accelerationIncludingGravity.z / 9.81
-         Michael's mapping: flip UP (signal rises) = GOT IT,
-         flip DOWN (signal falls) = PASS. */
+         Michael's mapping: flip DOWN (signal falls) = GOT IT,
+         flip UP (signal rises) = PASS. */
       /* Sensitivity tuning — deliberately much less twitchy than a raw
          threshold: a flip only counts when ALL of these pass.
            - THRESHOLD 0.62 (was 0.45): needs a firm, full flip, not a lean
@@ -1201,6 +1205,19 @@
       var tiltValue = 0, tiltHasData = false, tiltListenSince = 0, tiltRafPending = false;
       var tiltSmoothed = null, tiltCandidateDir = 0, tiltCandidateSince = 0;
       var tiltNeedsNeutral = false, tiltNeutralRef = 0;
+      /* iOS permission state. On iPhone/iPad (iOS 13+), Safari won't hand
+         over any motion data until the page calls
+         DeviceOrientationEvent.requestPermission() /
+         DeviceMotionEvent.requestPermission() from inside a tap and the
+         player taps Allow. Without that, tilt silently never works — the
+         friend-on-iPhone bug. tiltPermissionNeeded is true exactly when
+         that API exists; tiltPermissionState tracks the outcome so the
+         ready screen can show the Enable button, and a denial can point
+         the player at the on-screen buttons instead of dead air. */
+      var tiltPermissionNeeded =
+        (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") ||
+        (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function");
+      var tiltPermissionState = tiltPermissionNeeded ? "unknown" : "na"; // unknown | granted | denied | na
       /* Brave detection (navigator.brave.isBrave, Brave-only API): when the
          browser is Brave and no tilt data arrives, the blocker is Brave
          Shields — its fingerprinting protection stops pages reading motion
@@ -1221,18 +1238,46 @@
         try {
           if (typeof DeviceOrientationEvent !== "undefined" &&
               typeof DeviceOrientationEvent.requestPermission === "function"){
-            jobs.push(DeviceOrientationEvent.requestPermission().catch(function(){ return "denied"; }));
+            jobs.push(DeviceOrientationEvent.requestPermission().then(
+              function(r){ return r; }, function(){ return "denied"; }));
           }
           if (typeof DeviceMotionEvent !== "undefined" &&
               typeof DeviceMotionEvent.requestPermission === "function"){
-            jobs.push(DeviceMotionEvent.requestPermission().catch(function(){ return "denied"; }));
+            jobs.push(DeviceMotionEvent.requestPermission().then(
+              function(r){ return r; }, function(){ return "denied"; }));
           }
         } catch (e){}
         if (jobs.length){
-          Promise.all(jobs).then(function(){ startTiltListening(); updateTiltStatus(); });
+          tiltPermissionNeeded = true;
+          Promise.all(jobs).then(function(results){
+            tiltPermissionState = results.indexOf("denied") !== -1 ? "denied" : "granted";
+            startTiltListening(); updateTiltStatus(); updateTiltPermissionUI();
+          });
         }
         startTiltListening();
       }
+      /* The ready-screen Enable button: iOS only shows its permission
+         prompt when requestPermission() runs inside a real tap, so this
+         dedicated button is the reliable trigger (calls buried in other
+         flows can be swallowed). Granted → button disappears. Denied →
+         the note under it spells out the fallback: the on-screen
+         GOT IT / PASS buttons. */
+      function updateTiltPermissionUI(){
+        var btn = $("btn-tilt-permission"), note = $("tilt-permission-note");
+        if (!btn || !note) return;
+        var showBtn = state.tilt && tiltPermissionNeeded && tiltPermissionState !== "granted";
+        btn.style.display = showBtn ? "" : "none";
+        if (state.tilt && tiltPermissionState === "denied"){
+          note.style.display = "block";
+          note.textContent = "Tilt is off — use the buttons.";
+        } else {
+          note.style.display = "none";
+          note.textContent = "";
+        }
+      }
+      $("btn-tilt-permission").addEventListener("click", function(){
+        requestTiltPermission();
+      });
       function startTiltListening(){
         if (tiltListening) return;
         tiltListening = true;
@@ -1298,7 +1343,7 @@
         tiltNeedsNeutral = true;
         tiltCandidateDir = 0; tiltCandidateSince = 0;
         tiltLockUntil = now + TILT_COOLDOWN_MS;
-        answer(dir > 0);
+        answer(dir < 0);
       }
       function armTiltBaselineSoon(){
         tiltBaseline = null;
@@ -1317,7 +1362,9 @@
       }
       function tiltStatusKind(){
         if (!state.tilt) return "off";
+        if (tiltPermissionState === "denied") return "denied";
         if (tiltHasData) return "live";
+        if (tiltPermissionNeeded && tiltPermissionState !== "granted") return "needsperm";
         if (tiltListening && Date.now() - tiltListenSince > 3000) return "nodata";
         return "waiting";
       }
@@ -1327,12 +1374,14 @@
         var el = $("tilt-status");
         if (el){
           el.textContent =
-            kind === "live" ? "✓ Tilt is coming through — the dot moves as you flip the phone. Up = Got it, down = Pass." :
+            kind === "live" ? "✓ Tilt is coming through — the dot moves as you flip the phone. Down = Got it, up = Pass." :
+            kind === "denied" ? "Motion permission is off. Tap Start → “Enable Tilt Controls” → Allow. The tap buttons work too." :
+            kind === "needsperm" ? "iPhone/iPad: tap Start → “Enable Tilt Controls” → Allow to turn tilt on. The tap buttons work too." :
             kind === "nodata" ? (embedded
-              ? "No tilt data is reaching the game — and it's not your browser's fault. This copy of the game is embedded inside another page (the Muse app or a share view), and Chrome and Brave block motion sensors for embedded pages. Tilt works in the installed app, which runs on its own full screen — see “Take it with you” below. The tap buttons always work."
+              ? "No tilt data — embedded copies (Muse app, share view) can't use motion sensors. The installed app can. Tap buttons always work."
               : (tiltBrave
-                ? "No tilt data is reaching the game — Brave Shields is blocking it. Brave's fingerprinting protection stops pages from reading the motion sensor (the same game gets tilt data fine in Chrome). Fix: tap the lion icon in Brave's address bar and turn Shields DOWN for this page, then flip the phone again — or open the game in Chrome. The home-screen app installed from Chrome has working tilt too. The tap buttons always work."
-                : "No tilt data is reaching the game. If you're in Brave, its Shields fingerprinting protection blocks motion sensors — tap the lion icon in the address bar and turn Shields DOWN for this page, or open the game in Chrome, where tilt works (the home-screen app installed from Chrome has working tilt too). In other browsers, check that motion sensors are allowed for this site, then flip the phone again. The tap buttons always work.")) :
+                ? "No tilt data — Brave Shields blocks motion sensors. Turn Shields down for this page (lion icon), or play in Chrome. Tap buttons always work."
+                : "No tilt data. In Brave, turn Shields down for this page, or play in Chrome. Otherwise allow motion sensors for this site. Tap buttons always work.")) :
             kind === "off" ? "Tilt is off — turn it on, then flip the phone to test." :
             "Listening for your phone's motion sensor… flip the phone up and down to test.";
         }
@@ -1343,23 +1392,30 @@
           rel.style.display = state.tilt ? "block" : "none";
           rel.textContent =
             kind === "live" ? "Tilt sensor: live ✓ — flips will register." :
+            kind === "denied" ? "Tilt: off — permission denied. Use the ✓ GOT IT / ✕ PASS buttons." :
+            kind === "needsperm" ? "Tilt: tap “Enable Tilt Controls” above → Allow." :
             kind === "nodata" ? (embedded
-              ? "Tilt sensor: blocked here — this game is embedded in another page, and browsers block motion sensors for embedded pages. The installed app (on the home screen, below the decks) runs full screen with tilt. Here, your friends can tap the buttons."
+              ? "Tilt: blocked in embedded copies — the installed app has tilt. Use the tap buttons here."
               : (tiltBrave
-                ? "Tilt sensor: blocked by Brave Shields — tap the lion icon in the address bar and turn Shields DOWN for this page, or play in Chrome (tilt works there). Your friends can tap the buttons meanwhile."
-                : "Tilt sensor: no data — in Brave, turn Shields DOWN for this page (lion icon in the address bar) or play in Chrome; otherwise check this site's motion-sensor permission. Your friends can tap the buttons meanwhile.")) :
+                ? "Tilt: blocked by Brave Shields — turn Shields down for this page, or play in Chrome."
+                : "Tilt: no data — in Brave, turn Shields down or play in Chrome; otherwise check the motion-sensor permission.")) :
             "Tilt sensor: listening…";
         }
         var hint = $("play-tilt-hint");
         if (hint && state.tilt){
-          hint.textContent = kind === "nodata"
+          hint.textContent = kind === "denied"
+            ? "Tilt is off — motion permission was denied. Tap the buttons:"
+            : kind === "needsperm"
+            ? "Tilt isn't enabled — motion permission wasn't granted. Tap the buttons:"
+            : kind === "nodata"
             ? (embedded
               ? "No tilt data — sensors are blocked for embedded pages (the installed app has tilt). Tap buttons still work:"
               : (tiltBrave
                 ? "No tilt data — Brave Shields is blocking the motion sensor (lion icon → Shields DOWN for this page), or play in Chrome. Tap buttons still work:"
                 : "No tilt data — in Brave, turn Shields DOWN for this page or play in Chrome. Tap buttons still work:"))
-            : "Flip up (back) = got it · Flip down (forward) = pass · or tap the buttons";
+            : "Flip down (forward) = got it · Flip up (back) = pass · or tap the buttons";
         }
+        updateTiltPermissionUI();
       }
       setInterval(function(){ if (state.tilt) updateTiltStatus(); }, 1000);
 
