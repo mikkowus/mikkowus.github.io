@@ -331,7 +331,8 @@
     }
     .layers-panel input[type="checkbox"] { width: 18px; height: 18px; margin: 0; flex: 0 0 auto; accent-color: #0f4c81; }
     .layers-panel .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid; vertical-align: -1px; flex: 0 0 auto; }
-    .layers-panel .diamond { display: inline-block; width: 10px; height: 10px; border: 2px solid; vertical-align: -1px; transform: rotate(45deg); flex: 0 0 auto; }
+    .layers-panel .paddle-swatch { display: inline-flex; flex: 0 0 auto; }
+    .layers-panel .paddle-swatch svg { display: block; }
     @media (max-width: 640px) {
       .layers-panel { right: 8px; bottom: 150px; }
       .layers-button { min-height: 32px; padding: 5px 10px; font-size: 0.85rem; }
@@ -373,7 +374,7 @@
     <label><input type="checkbox" data-layer="groundwater"> <span class="dot" style="background:#7c3aed;border-color:#c4b5fd"></span>Groundwater wells</label>
     <label><input type="checkbox" data-layer="weather"> <span class="dot" style="background:#0284c7;border-color:#bae6fd"></span>Weather stations</label>
     <label><input type="checkbox" data-layer="other"> <span class="dot" style="background:#64748b;border-color:#cbd5e1"></span>Other sensors</label>
-    <label><input type="checkbox" data-layer="paddlespots" checked> <span class="diamond" style="background:#16a34a;border-color:#86efac"></span>Paddle spots</label>
+    <label><input type="checkbox" data-layer="paddlespots" checked> <span class="paddle-swatch"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 20 20"><path d="M6.8 0.8 L13.2 0.8 Q15 0.8 15 2.6 L15 3.2 Q15 4.4 13.8 4.4 L12.25 4.4 L12.25 10.5 C15.5 10.5 17 13.5 16.2 16 C15.4 18.6 12.5 19.6 10 19.6 C7.5 19.6 4.6 18.6 3.8 16 C3 13.5 4.5 10.5 7.75 10.5 L7.75 4.4 L6.2 4.4 Q5 4.4 5 3.2 L5 2.6 Q5 0.8 6.8 0.8 Z" fill="#16a34a" stroke="#86efac" stroke-width="1" stroke-linejoin="round"/></svg></span>Paddle spots</label>
   </div>
   <div class="status-box" id="status">Click any point on the map to load wind data.</div>
 
@@ -1097,12 +1098,12 @@
       loadStatus(`Loaded ${markers.length} sensors (${counts.stream || 0} stream, ${counts.lake || 0} lake, ${counts.groundwater || 0} groundwater, ${counts.weather || 0} weather, ${counts.other || 0} other). Click a pin for live data.`);
     }
 
-    // paddlespot icon (green diamond — distinct from every sensor pin) and loader
+    // paddlespot icon (fat cartoon paddle — distinct from every sensor pin) and loader
     const paddlespotIcon = L.divIcon({
-      html: '<div style="width:14px;height:14px;background:#16a34a;border:2px solid #86efac;box-shadow:0 1px 4px rgba(0,0,0,0.25);transform:rotate(45deg);"></div>',
+      html: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20"><path d="M6.8 0.8 L13.2 0.8 Q15 0.8 15 2.6 L15 3.2 Q15 4.4 13.8 4.4 L12.25 4.4 L12.25 10.5 C15.5 10.5 17 13.5 16.2 16 C15.4 18.6 12.5 19.6 10 19.6 C7.5 19.6 4.6 18.6 3.8 16 C3 13.5 4.5 10.5 7.75 10.5 L7.75 4.4 L6.2 4.4 Q5 4.4 5 3.2 L5 2.6 Q5 0.8 6.8 0.8 Z" fill="#16a34a" stroke="#86efac" stroke-width="1" stroke-linejoin="round"/></svg>',
       className: '',
-      iconSize: [14, 14],
-      iconAnchor: [7, 7],
+      iconSize: [20, 20],
+      iconAnchor: [10, 19],
     });
 
     function dmsToDecimal(dms) {
