@@ -271,6 +271,74 @@
     .legend-box { position: absolute; top: 64px; right: 10px; background: rgba(255,255,255,0.92); border-radius: 12px; padding: 8px 11px; font: 0.8rem system-ui, sans-serif; color: #172a44; z-index: 1000; box-shadow: 0 6px 18px rgba(0,0,0,0.15); line-height: 1.65; }
     .legend-box .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid; margin-right: 6px; vertical-align: -1px; }
     .legend-box .diamond { display: inline-block; width: 10px; height: 10px; border: 2px solid; margin-right: 6px; vertical-align: -1px; transform: rotate(45deg); }
+    .layers-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 6px 12px;
+      border: 2px solid #475569;
+      border-radius: 999px;
+      background: rgba(51, 65, 85, 0.55);
+      color: #e2e8f0;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .layers-button:hover { background: rgba(51, 65, 85, 0.75); }
+    .layers-button.active { background: #334155; border-color: #94a3b8; color: #fff; }
+    .layers-panel {
+      position: fixed;
+      right: 10px;
+      bottom: 64px;
+      z-index: 1001;
+      width: 216px;
+      padding: 10px 12px 12px;
+      background: rgba(255,255,255,0.95);
+      border-radius: 12px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.18);
+      color: #172a44;
+      font: 0.85rem system-ui, sans-serif;
+      display: none;
+    }
+    .layers-panel.open { display: block; }
+    .layers-panel h3 {
+      margin: 0 0 4px;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #64748b;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .layers-panel h3 button {
+      border: none;
+      background: transparent;
+      font-size: 1rem;
+      line-height: 1;
+      color: #64748b;
+      cursor: pointer;
+      padding: 2px 4px;
+    }
+    .layers-panel label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 2px;
+      cursor: pointer;
+    }
+    .layers-panel input[type="checkbox"] { width: 18px; height: 18px; margin: 0; flex: 0 0 auto; accent-color: #0f4c81; }
+    .layers-panel .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid; vertical-align: -1px; flex: 0 0 auto; }
+    .layers-panel .diamond { display: inline-block; width: 10px; height: 10px; border: 2px solid; vertical-align: -1px; transform: rotate(45deg); flex: 0 0 auto; }
+    @media (max-width: 640px) {
+      .layers-panel { right: 8px; bottom: 150px; }
+      .layers-button { min-height: 32px; padding: 5px 10px; font-size: 0.85rem; }
+    }
   </style>
 </head>
 <body>
@@ -291,6 +359,7 @@
     </div>
     <button class="locate-button" id="locateButton" type="button"> 🧭 </button>
     <button class="sat-toggle" id="satToggle" type="button" aria-pressed="false">🛰 Satellite: Off</button>
+    <button class="layers-button" id="layersButton" type="button" aria-expanded="false" aria-controls="layersPanel">Layers</button>
     <div class="coords-box">
       <input id="coordsInput" type="text" placeholder="Paste lat, lon" aria-label="Latitude and longitude" />
       <button id="coordsGo" type="button">Go</button>
@@ -307,6 +376,15 @@
     <div><span class="dot" style="background:#0284c7;border-color:#bae6fd"></span>Weather station</div>
     <div><span class="dot" style="background:#64748b;border-color:#cbd5e1"></span>Other sensor</div>
     <div><span class="diamond" style="background:#16a34a;border-color:#86efac"></span>Paddle spot</div>
+  </div>
+  <div class="layers-panel" id="layersPanel" role="dialog" aria-label="Map layers">
+    <h3>Layers <button type="button" id="layersClose" aria-label="Close layers menu">✕</button></h3>
+    <label><input type="checkbox" data-layer="stream" checked> <span class="dot" style="background:#dc2626;border-color:#f59e0b"></span>Stream gauges</label>
+    <label><input type="checkbox" data-layer="lake" checked> <span class="dot" style="background:#14b8a6;border-color:#0f766e"></span>Lake gauges</label>
+    <label><input type="checkbox" data-layer="groundwater"> <span class="dot" style="background:#7c3aed;border-color:#c4b5fd"></span>Groundwater wells</label>
+    <label><input type="checkbox" data-layer="weather"> <span class="dot" style="background:#0284c7;border-color:#bae6fd"></span>Weather stations</label>
+    <label><input type="checkbox" data-layer="other" checked> <span class="dot" style="background:#64748b;border-color:#cbd5e1"></span>Other sensors</label>
+    <label><input type="checkbox" data-layer="paddlespots" checked> <span class="diamond" style="background:#16a34a;border-color:#86efac"></span>Paddle spots</label>
   </div>
   <div class="status-box" id="status">Click any point on the map to load wind data.</div>
 
@@ -963,6 +1041,34 @@
     });
     map.addLayer(clusterGroup);
 
+    // Layers menu: per-layer marker registry + persisted on/off state.
+    // Groundwater wells and weather stations are off by default.
+    const LAYER_DEFAULTS = { stream: true, lake: true, groundwater: false, weather: false, other: true, paddlespots: true };
+    const LAYERS_STORAGE_KEY = 'paddle-planner-layers-v1';
+    function loadLayerState() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(LAYERS_STORAGE_KEY));
+        if (saved && typeof saved === 'object') return { ...LAYER_DEFAULTS, ...saved };
+      } catch (e) { /* fall through to defaults */ }
+      return { ...LAYER_DEFAULTS };
+    }
+    function saveLayerState(state) {
+      try { localStorage.setItem(LAYERS_STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* storage unavailable */ }
+    }
+    const layerState = loadLayerState();
+    const layerMarkers = { stream: [], lake: [], groundwater: [], weather: [], other: [], paddlespots: [] };
+    const layerShown = { stream: false, lake: false, groundwater: false, weather: false, other: false, paddlespots: false };
+    // Single shared cluster group: add/remove each layer's markers so
+    // different layers still cluster together.
+    function applyLayerVisibility() {
+      for (const key of Object.keys(layerMarkers)) {
+        const ms = layerMarkers[key];
+        if (!ms.length) continue;
+        if (layerState[key] && !layerShown[key]) { clusterGroup.addLayers(ms); layerShown[key] = true; }
+        else if (!layerState[key] && layerShown[key]) { clusterGroup.removeLayers(ms); layerShown[key] = false; }
+      }
+    }
+
     async function loadSensors() {
       const files = ['sensors_master_all.json', 'sensors_master.json'];
       let data = null;
@@ -996,8 +1102,9 @@
           loadSensorSite(site, marker);
         });
         markers.push(marker);
+        layerMarkers[cat].push(marker);
       });
-      clusterGroup.addLayers(markers);
+      applyLayerVisibility();
       loadStatus(`Loaded ${markers.length} sensors (${counts.stream || 0} stream, ${counts.lake || 0} lake, ${counts.groundwater || 0} groundwater, ${counts.weather || 0} weather, ${counts.other || 0} other). Click a pin for live data.`);
     }
 
@@ -1168,7 +1275,8 @@
           });
           return m;
         });
-        clusterGroup.addLayers(markers);
+        layerMarkers.paddlespots.push(...markers);
+        applyLayerVisibility();
         if (spots.length > 0) {
           loadStatus(`Loaded ${spots.length} paddlespots (NY). Click a marker for weather/wind info.`);
         }
@@ -1195,6 +1303,32 @@
           clickEvent.stopPropagation();
           handleCopyCoords(btn);
         });
+      });
+    });
+
+    // Layers menu wiring.
+    const layersButton = document.getElementById('layersButton');
+    const layersPanel = document.getElementById('layersPanel');
+    function setLayersPanel(open) {
+      layersPanel.classList.toggle('open', open);
+      layersButton.classList.toggle('active', open);
+      layersButton.setAttribute('aria-expanded', String(open));
+    }
+    layersButton.addEventListener('click', (event) => {
+      event.stopPropagation();
+      setLayersPanel(!layersPanel.classList.contains('open'));
+    });
+    document.getElementById('layersClose').addEventListener('click', () => setLayersPanel(false));
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') setLayersPanel(false);
+    });
+    map.on('click', () => setLayersPanel(false));
+    document.querySelectorAll('#layersPanel input[data-layer]').forEach((box) => {
+      box.checked = !!layerState[box.dataset.layer];
+      box.addEventListener('change', () => {
+        layerState[box.dataset.layer] = box.checked;
+        saveLayerState(layerState);
+        applyLayerVisibility();
       });
     });
 
