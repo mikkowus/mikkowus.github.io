@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="description" content="A Heads Up-style charades game to play with friends — 11 decks, 468 words, timed rounds, tap or tilt to answer. Install it and play offline." />
+    <meta name="description" content="A Heads Up-style charades game to play with friends — mix decks, add your own words, timed rounds, tap or tilt to answer. Install it and play offline." />
     <meta name="theme-color" content="#6c3ce9" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#161126" media="(prefers-color-scheme: dark)" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -136,6 +136,69 @@
       }
       .deck-card .check{ display:none; }
       .deck-card.selected .best{ display:none !important; }
+      .deck-card.is-custom{ border-style:dashed; }
+      .deck-card.is-custom.selected{ border-style:solid; }
+      .deck-card .edit-hint{
+        display:inline-flex; align-items:center; gap:5px; margin-top:6px;
+        background:var(--bg); border:2px solid var(--line); color:var(--ink);
+        font-size:.78rem; font-weight:900; padding:4px 10px; border-radius:999px;
+      }
+      .deck-card.selected .edit-hint{ background:rgba(255,255,255,.22); border-color:rgba(255,255,255,.35); color:#fff; }
+      .btn-start:disabled{ opacity:.45; box-shadow:0 4px 0 #4c24b8; cursor:not-allowed; }
+      .btn-start:disabled:active{ transform:none; }
+      /* ---------- CUSTOM WORDS PANEL ---------- */
+      .custom-panel{
+        margin-top:12px; background:var(--card); border:2px solid var(--brand);
+        border-radius:var(--radius); padding:16px; box-shadow:var(--shadow);
+      }
+      .custom-panel[hidden]{ display:none; }
+      .custom-panel-head{ display:flex; align-items:center; justify-content:space-between; gap:12px; }
+      .custom-panel-head h3{ margin:0; font-size:1.25rem; font-weight:600; }
+      .custom-panel-head p{ margin:2px 0 0; font-size:.88rem; font-weight:700; color:var(--muted); }
+      .btn-close-custom{
+        flex:none; width:44px; height:44px; border-radius:50%; background:var(--bg);
+        border:2px solid var(--line); font-size:1.1rem; font-weight:900;
+        display:flex; align-items:center; justify-content:center;
+      }
+      .custom-add-row{ display:flex; gap:8px; margin-top:14px; }
+      .custom-add-row input{
+        flex:1; min-width:0; min-height:52px; border-radius:14px; border:2px solid var(--line);
+        background:var(--bg); color:var(--ink); font:inherit; font-weight:800; font-size:1rem; padding:10px 14px;
+      }
+      .custom-add-row input:focus{ outline:3px solid var(--amber); outline-offset:1px; border-color:transparent; }
+      .btn-add-word{
+        flex:none; min-height:52px; padding:10px 20px; border-radius:14px;
+        background:var(--brand); color:#fff; font-family:"Fredoka",sans-serif; font-weight:700; font-size:1.05rem;
+      }
+      .btn-add-word:active{ transform:scale(.97); }
+      .custom-bulk{
+        width:100%; margin-top:10px; border-radius:14px; border:2px solid var(--line);
+        background:var(--bg); color:var(--ink); font:inherit; font-weight:700; font-size:.92rem;
+        padding:10px 12px; min-height:64px; resize:vertical;
+      }
+      .custom-bulk:focus{ outline:3px solid var(--amber); outline-offset:1px; border-color:transparent; }
+      .custom-list{ display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+      .custom-chip{
+        display:inline-flex; align-items:center; gap:7px; background:var(--bg);
+        border:2px solid var(--line); border-radius:999px; padding:6px 6px 6px 13px;
+        font-weight:800; font-size:.92rem; max-width:100%;
+      }
+      .custom-chip span{ overflow-wrap:anywhere; }
+      .custom-chip button{
+        flex:none; width:30px; height:30px; border-radius:50%; background:var(--card);
+        border:2px solid var(--line); font-weight:900; display:flex; align-items:center; justify-content:center;
+      }
+      .custom-empty{ margin-top:12px; font-weight:700; color:var(--muted); font-size:.92rem; }
+      .custom-actions{ display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; }
+      .btn-custom-done{
+        flex:1; min-width:140px; min-height:52px; border-radius:14px; background:var(--ink); color:var(--bg);
+        font-family:"Fredoka",sans-serif; font-weight:600; font-size:1.05rem;
+      }
+      .btn-custom-clear{
+        min-height:52px; padding:10px 18px; border-radius:14px; background:var(--bg);
+        border:2px solid var(--line); font-weight:900;
+      }
+      .custom-count-line{ margin-top:10px; font-size:.85rem; font-weight:800; color:var(--muted); }
 
       .setup{
         margin-top:26px; background:var(--card); border:2px solid var(--line);
@@ -482,13 +545,38 @@
         </div>
 
         <div class="howto" aria-label="How to play">
-          <div class="step"><span class="num">1</span><p><strong>Pick a deck</strong>Choose a category below — Everything mixes all 468 words.</p></div>
+          <div class="step"><span class="num">1</span><p><strong>Pick decks</strong>Tap 1, 2, 3 — tap again to unpick.</p></div>
           <div class="step"><span class="num">2</span><p><strong>Forehead up</strong>Hold the phone against your forehead, screen facing your friends.</p></div>
           <div class="step"><span class="num">3</span><p><strong>Guess fast</strong>Friends act, sing, and shout clues. Tap ✓ when you get it, ✕ to pass.</p></div>
         </div>
 
-        <h2 class="section-label">Pick a deck <span class="hint" id="deck-count-hint"></span></h2>
-        <div class="deck-grid" id="deck-grid" role="radiogroup" aria-label="Word deck"></div>
+        <h2 class="section-label">Pick decks <span class="hint" id="deck-count-hint"></span></h2>
+        <div class="deck-grid" id="deck-grid" role="group" aria-label="Word decks — tap to pick or unpick"></div>
+
+        <div class="custom-panel" id="custom-panel" hidden>
+          <div class="custom-panel-head">
+            <div>
+              <h3>✏️ Add Your Own</h3>
+              <p>Type a word. Tap Add. Repeat.</p>
+            </div>
+            <button class="btn-close-custom" id="btn-close-custom" type="button" aria-label="Close">✕</button>
+          </div>
+          <div class="custom-add-row">
+            <input id="custom-input" type="text" placeholder="e.g. Uncle Mike" autocomplete="off" autocapitalize="words" enterkeyhint="done" maxlength="60" aria-label="Your word or phrase" />
+            <button class="btn-add-word" id="btn-add-word" type="button">+ Add</button>
+          </div>
+          <textarea class="custom-bulk" id="custom-bulk" placeholder="Got a bunch? Paste them here — one per line or separated by commas." aria-label="Add many words at once"></textarea>
+          <div class="custom-actions" style="margin-top:10px;">
+            <button class="btn-custom-clear" id="btn-add-bulk" type="button">Add all from box</button>
+          </div>
+          <div class="custom-list" id="custom-list"></div>
+          <p class="custom-empty" id="custom-empty">No words yet.</p>
+          <p class="custom-count-line" id="custom-count-line"></p>
+          <div class="custom-actions">
+            <button class="btn-custom-done" id="btn-custom-done" type="button">Done</button>
+            <button class="btn-custom-clear" id="btn-custom-clear" type="button">Clear all</button>
+          </div>
+        </div>
 
         <div class="setup">
           <div class="setup-row">
@@ -624,7 +712,7 @@
         <p class="fix-note">Tapped the wrong button mid-round? Tap any word above to flip it between Got it and Passed.</p>
         <div class="results-actions">
           <button class="btn-again" id="btn-again">Play Again</button>
-          <button class="btn-change" id="btn-change">Change deck</button>
+          <button class="btn-change" id="btn-change">Change decks</button>
         </div>
       </div>
     </main>
@@ -728,25 +816,81 @@
       };
 
       var EVERYTHING = { name: "Everything", emoji: "🎲", color: "#6c3ce9" };
+      var CUSTOM = { name: "Add Your Own", emoji: "✏️", color: "#6c3ce9" };
+      /* Custom words live in memory only for this session — no saving. */
+      var customWords = [];
+      function escapeHtml(s){
+        return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      }
       function deckWords(id){
         if (id === "everything"){
           var all = [];
           Object.keys(DECKS).forEach(function(k){ all = all.concat(DECKS[k].words); });
           return all;
         }
+        if (id === "custom"){ return customWords.slice(); }
+        if (!DECKS[id]) return [];
         return DECKS[id].words.slice();
       }
       function deckInfo(id){
         if (id === "everything"){
           return { name: EVERYTHING.name, emoji: EVERYTHING.emoji, color: EVERYTHING.color, count: deckWords("everything").length };
         }
+        if (id === "custom"){
+          return { name: CUSTOM.name, emoji: CUSTOM.emoji, color: CUSTOM.color, count: customWords.length };
+        }
         var d = DECKS[id];
         return { name: d.name, emoji: d.emoji, color: d.color, count: d.words.length };
+      }
+      function isSelected(id){ return state.selectedDecks.indexOf(id) !== -1; }
+      function selectedKey(){ return state.selectedDecks.slice().sort().join("+"); }
+      function combinedWords(){
+        var seen = {}, out = [];
+        state.selectedDecks.forEach(function(id){
+          deckWords(id).forEach(function(w){
+            var k = w.toLowerCase();
+            if (!seen[k]){ seen[k] = true; out.push(w); }
+          });
+        });
+        return out;
+      }
+      function selectedInfo(){
+        var ids = state.selectedDecks;
+        if (ids.length === 0) return { name: "No decks picked", color: "#6c3ce9", count: 0 };
+        if (ids.length === 1) { var one = deckInfo(ids[0]); return { name: one.name, color: one.color, count: one.count }; }
+        var names = ids.map(function(id){ return deckInfo(id).name; });
+        var label = names.length === 2 ? names.join(" + ") : names.length + " decks mixed";
+        return { name: label, color: "#6c3ce9", count: combinedWords().length };
+      }
+      function toggleDeck(id){
+        if (id === "custom" && customWords.length === 0){
+          openCustomPanel();
+          return;
+        }
+        var idx = state.selectedDecks.indexOf(id);
+        if (id === "everything"){
+          if (idx !== -1){
+            state.selectedDecks = state.selectedDecks.filter(function(x){ return x !== "everything"; });
+          } else {
+            /* Everything replaces the built-in picks; a custom pick can stay alongside it. */
+            var keepCustom = isSelected("custom") ? ["custom"] : [];
+            state.selectedDecks = ["everything"].concat(keepCustom);
+          }
+        } else if (idx !== -1){
+          state.selectedDecks.splice(idx, 1);
+        } else {
+          if (id !== "custom" && isSelected("everything")){
+            state.selectedDecks = state.selectedDecks.filter(function(x){ return x !== "everything"; });
+          }
+          state.selectedDecks.push(id);
+        }
+        buildDeckGrid();
+        updateStartNote();
       }
 
       /* ==================== STATE ==================== */
       var state = {
-        deck: "everything",
+        selectedDecks: ["everything"],
         seconds: 60,
         sound: true,
         tilt: true,
@@ -759,7 +903,7 @@
         remainingMs: 0,
         timerId: null,
         lastTickSec: -1,
-        bests: {}           // deckId -> best score (this session only)
+        bests: {}           // selectedKey -> best score (this session only)
       };
 
       /* ==================== HELPERS ==================== */
@@ -948,33 +1092,105 @@
       function buildDeckGrid(){
         var grid = $("deck-grid");
         grid.innerHTML = "";
-        var ids = ["everything"].concat(Object.keys(DECKS));
+        var ids = ["everything"].concat(Object.keys(DECKS)).concat(["custom"]);
         ids.forEach(function(id){
           var info = deckInfo(id);
+          var selected = isSelected(id);
           var btn = document.createElement("button");
-          btn.className = "deck-card" + (state.deck === id ? " selected" : "");
-          btn.setAttribute("role", "radio");
-          btn.setAttribute("aria-checked", state.deck === id ? "true" : "false");
+          btn.className = "deck-card" + (selected ? " selected" : "") + (id === "custom" ? " is-custom" : "");
+          btn.setAttribute("role", "checkbox");
+          btn.setAttribute("aria-checked", selected ? "true" : "false");
           btn.style.setProperty("--deck", info.color);
           var best = state.bests[id];
+          var meta = id === "custom"
+            ? (info.count === 0 ? "Tap to add words" : info.count + (info.count === 1 ? " word" : " words"))
+            : info.count + " words";
           btn.innerHTML =
             '<span class="check" aria-hidden="true">✓</span>' +
-            (best ? '<span class="best" style="display:block;">Best: ' + best + '</span>' : '') +
+            (best && !selected ? '<span class="best" style="display:block;">Best: ' + best + '</span>' : '') +
             '<span class="emoji" aria-hidden="true">' + info.emoji + '</span>' +
             '<span><span class="dname">' + info.name + '</span><br />' +
-            '<span class="dmeta">' + info.count + ' words</span></span>';
-          btn.addEventListener("click", function(){
-            state.deck = id;
-            buildDeckGrid();
-            updateStartNote();
+            '<span class="dmeta">' + meta + '</span>' +
+            (id === "custom" ? '<br /><span class="edit-hint">✏️ ' + (info.count === 0 ? "Add words" : "Edit words") + '</span>' : '') +
+            '</span>';
+          btn.addEventListener("click", function(e){
+            if (id === "custom"){
+              /* The Edit/Add pill opens the editor; tapping the rest of the card toggles it (when it has words). */
+              var hint = e.target.closest ? e.target.closest(".edit-hint") : null;
+              if (hint || customWords.length === 0){ openCustomPanel(); return; }
+              toggleDeck(id);
+              return;
+            }
+            toggleDeck(id);
           });
           grid.appendChild(btn);
         });
-        $("deck-count-hint").textContent = deckWords("everything").length + " words across " + Object.keys(DECKS).length + " decks";
+        var totalBuiltIn = deckWords("everything").length;
+        $("deck-count-hint").textContent = "Tap to pick · " + totalBuiltIn + " words in " + Object.keys(DECKS).length + " decks";
+        renderCustomList();
+        updateStartNote();
       }
       function updateStartNote(){
-        var info = deckInfo(state.deck);
-        $("start-note").textContent = info.name + " · " + info.count + " words · " + state.seconds + "-second rounds";
+        var btn = $("btn-start");
+        var words = combinedWords();
+        if (state.selectedDecks.length === 0 || words.length === 0){
+          $("start-note").textContent = "Pick at least 1 deck to start.";
+          if (btn) btn.disabled = true;
+          return;
+        }
+        if (btn) btn.disabled = false;
+        var info = selectedInfo();
+        var deckLabel = state.selectedDecks.length === 1 ? info.name : state.selectedDecks.length + " decks";
+        $("start-note").textContent = deckLabel + " · " + words.length + " words · " + state.seconds + "-second rounds";
+      }
+      /* ---------- Custom words panel ---------- */
+      function openCustomPanel(){
+        var panel = $("custom-panel");
+        if (panel) panel.hidden = false;
+        renderCustomList();
+        var input = $("custom-input");
+        if (input) setTimeout(function(){ try { input.focus(); } catch(e){} }, 60);
+        if (panel && panel.scrollIntoView) panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+      function closeCustomPanel(){
+        var panel = $("custom-panel");
+        if (panel) panel.hidden = true;
+      }
+      function renderCustomList(){
+        var list = $("custom-list"), empty = $("custom-empty"), line = $("custom-count-line");
+        if (!list) return;
+        list.innerHTML = "";
+        customWords.forEach(function(w, i){
+          var chip = document.createElement("span");
+          chip.className = "custom-chip";
+          chip.innerHTML = "<span>" + escapeHtml(w) + '</span>';
+          var x = document.createElement("button");
+          x.type = "button"; x.textContent = "✕"; x.setAttribute("aria-label", "Remove " + w);
+          x.addEventListener("click", function(){
+            customWords.splice(i, 1);
+            if (customWords.length === 0){
+              state.selectedDecks = state.selectedDecks.filter(function(id){ return id !== "custom"; });
+            }
+            buildDeckGrid();
+          });
+          chip.appendChild(x);
+          list.appendChild(chip);
+        });
+        if (empty) empty.style.display = customWords.length ? "none" : "block";
+        if (line) line.textContent = customWords.length ? customWords.length + (customWords.length === 1 ? " word" : " words") + (isSelected("custom") ? " · in the game ✓" : " · not picked — tap the card to include it") : "";
+      }
+      function addCustomWords(rawList){
+        var added = 0;
+        rawList.forEach(function(raw){
+          var w = String(raw || "").trim().replace(/\s+/g, " ");
+          if (!w) return;
+          if (w.length > 60) w = w.slice(0, 60);
+          var exists = customWords.some(function(x){ return x.toLowerCase() === w.toLowerCase(); });
+          if (!exists){ customWords.push(w); added++; }
+        });
+        if (added && !isSelected("custom")) state.selectedDecks.push("custom");
+        if (added) buildDeckGrid(); else renderCustomList();
+        return added;
       }
 
       /* time pills */
@@ -997,12 +1213,39 @@
         updateTiltStatus();
       });
 
+      /* Custom panel wiring */
+      $("btn-add-word").addEventListener("click", function(){
+        var input = $("custom-input");
+        if (!input) return;
+        var v = input.value;
+        if (v && v.trim()){ addCustomWords([v]); input.value = ""; input.focus(); }
+      });
+      $("custom-input").addEventListener("keydown", function(e){
+        if (e.key === "Enter"){ e.preventDefault(); $("btn-add-word").click(); }
+      });
+      $("btn-add-bulk").addEventListener("click", function(){
+        var box = $("custom-bulk");
+        if (!box || !box.value.trim()) return;
+        var parts = box.value.split(/[\n,]+/);
+        addCustomWords(parts);
+        box.value = "";
+      });
+      $("btn-close-custom").addEventListener("click", closeCustomPanel);
+      $("btn-custom-done").addEventListener("click", closeCustomPanel);
+      $("btn-custom-clear").addEventListener("click", function(){
+        customWords = [];
+        state.selectedDecks = state.selectedDecks.filter(function(id){ return id !== "custom"; });
+        buildDeckGrid();
+      });
+
       /* ==================== ROUND FLOW ==================== */
       $("btn-start").addEventListener("click", function(){
+        if (state.selectedDecks.length === 0 || combinedWords().length === 0) return;
         ensureAudio();
-        var info = deckInfo(state.deck);
+        closeCustomPanel();
+        var info = selectedInfo();
         setDeckColor(info.color);
-        state.pool = shuffle(deckWords(state.deck));
+        state.pool = shuffle(combinedWords());
         state.idx = 0;
         state.results = [];
         $("ready-deck").textContent = info.name;
@@ -1025,7 +1268,7 @@
       });
 
       function runCountdown(done){
-        var info = deckInfo(state.deck);
+        var info = selectedInfo();
         $("count-deck").textContent = info.name;
         showScreen("screen-count");
         var n = 3;
@@ -1207,7 +1450,7 @@
 
       /* ==================== RESULTS ==================== */
       function renderResults(){
-        var info = deckInfo(state.deck);
+        var info = selectedInfo();
         setDeckColor(info.color);
         $("results-deck").textContent = info.name;
         var got = state.results.filter(function(r){ return r.got; }).length;
@@ -1216,9 +1459,10 @@
         $("results-sub").textContent = state.results.length === 0
           ? "No words played — the clock beat everyone this time."
           : got + " guessed · " + passed + " passed · " + state.seconds + "-second round";
-        var prevBest = state.bests[state.deck] || 0;
+        var key = selectedKey();
+        var prevBest = state.bests[key] || 0;
         var isBest = got > prevBest;
-        if (isBest){ state.bests[state.deck] = got; }
+        if (isBest){ state.bests[key] = got; }
         $("new-best").classList.toggle("show", isBest && state.results.length > 0);
 
         var list = $("result-list");
@@ -1233,7 +1477,7 @@
           row.setAttribute("aria-label", r.word + (r.got ? ", got it. Tap to mark as passed." : ", passed. Tap to mark as got it."));
           row.innerHTML =
             '<span class="status">' + (r.got ? "✓ Got it" : "✕ Passed") + '</span>' +
-            '<span>' + r.word + '</span>' +
+            '<span>' + escapeHtml(r.word) + '</span>' +
             '<span class="flip">flip</span>';
           row.addEventListener("click", function(){
             state.results[i].got = !state.results[i].got;
@@ -1245,9 +1489,9 @@
       }
       $("btn-again").addEventListener("click", function(){
         ensureAudio();
-        var info = deckInfo(state.deck);
+        var info = selectedInfo();
         setDeckColor(info.color);
-        state.pool = shuffle(deckWords(state.deck));
+        state.pool = shuffle(combinedWords());
         state.idx = 0;
         state.results = [];
         $("ready-deck").textContent = info.name;
