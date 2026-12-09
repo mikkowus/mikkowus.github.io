@@ -538,7 +538,7 @@
       <button class="btn-ghost" id="btn-fs-ready" type="button">⛶ <span class="fs-label">Full screen</span></button>
       <p class="fs-note" id="fs-note-ready" hidden style="color:rgba(255,255,255,.9);"></p>
       <button class="btn-ghost" id="btn-ready-back">Back to decks</button>
-      <div class="tilt-note" id="tilt-note" style="display:none;">Tilt controls are on: flip the phone <strong>up</strong> (tilt it back) for “Got it”, flip it <strong>down</strong> (tilt it forward) to pass. Keep it steady between words. If flips don't respond here, this copy of the game is embedded inside another page (the Muse app or a share view) — Chrome and Brave block motion sensors for embedded pages, even in a browser. The installed app runs on its own, full screen, and tilt works there. Playing the downloaded file in Brave? Brave Shields blocks motion sensors there too — turn Shields down for the page (lion icon in the address bar) or open the file in Chrome, where tilt works; the home-screen app installed from Chrome has working tilt as well. Your friends can always tap the buttons instead.</div>
+      <div class="tilt-note" id="tilt-note" style="display:none;">Tilt controls are on: flip the phone <strong>up</strong> (tilt it back) for “Got it”, flip it <strong>down</strong> (tilt it forward) to pass. Flip firmly — small tilts and shakes won't count — and bring the phone back to your forehead between words, or the next flip won't register. If flips don't respond here, this copy of the game is embedded inside another page (the Muse app or a share view) — Chrome and Brave block motion sensors for embedded pages, even in a browser. The installed app runs on its own, full screen, and tilt works there. Playing the downloaded file in Brave? Brave Shields blocks motion sensors there too — turn Shields down for the page (lion icon in the address bar) or open the file in Chrome, where tilt works; the home-screen app installed from Chrome has working tilt as well. Your friends can always tap the buttons instead.</div>
       <div class="ready-tilt-status" id="ready-tilt-status" style="display:none;"></div>
     </section>
 
@@ -1020,6 +1020,10 @@
         updateTimerUI(state.seconds);
         clearInterval(state.timerId);
         state.timerId = setInterval(tickTimer, 100);
+        /* Fresh round: forget any leftover flip gate / smoothing from a
+           previous round so the first word arms against wherever the
+           phone is held now. */
+        tiltNeedsNeutral = false; tiltLockUntil = 0; tiltSmoothed = null;
         armTiltBaselineSoon();
       }
 
@@ -1094,7 +1098,7 @@
         }
       }
       $("btn-pause").addEventListener("click", function(){ togglePause(true); });
-      $("btn-resume").addEventListener("click", function(){ togglePause(false); armTiltBaselineSoon(); });
+      $("btn-resume").addEventListener("click", function(){ togglePause(false); tiltNeedsNeutral = false; tiltLockUntil = 0; armTiltBaselineSoon(); });
       $("btn-quit").addEventListener("click", function(){ endRound(); });
 
       function endRound(){
@@ -1174,8 +1178,29 @@
            - devicemotion: accelerationIncludingGravity.z / 9.81
          Michael's mapping: flip UP (signal rises) = GOT IT,
          flip DOWN (signal falls) = PASS. */
+      /* Sensitivity tuning — deliberately much less twitchy than a raw
+         threshold: a flip only counts when ALL of these pass.
+           - THRESHOLD 0.62 (was 0.45): needs a firm, full flip, not a lean
+             or a shake. The signal runs -1..1, so 0.62 is most of the way.
+           - HOLD 150ms: the flip has to stay past the threshold briefly,
+             so a jolt / hand tremor that spikes and drops never fires.
+           - COOLDOWN 1400ms (was 1000ms) after every answer.
+           - RETURN-TO-NEUTRAL: after a flip fires, the phone must come
+             back within 0.20 of its pre-flip position before the next
+             flip can arm — the same flip held in place, or wobbling
+             around the flipped position, can never double-fire.
+           - Smoothing: the raw signal is low-pass filtered so sensor
+             jitter and shaky hands are averaged out before any of the
+             above is judged. */
+      var TILT_THRESHOLD = 0.62;
+      var TILT_HOLD_MS = 150;
+      var TILT_COOLDOWN_MS = 1400;
+      var TILT_REARM_DELAY_MS = 900;
+      var TILT_NEUTRAL_ZONE = 0.20;
       var tiltBaseline = null, tiltArmedAt = 0, tiltLockUntil = 0, tiltListening = false;
       var tiltValue = 0, tiltHasData = false, tiltListenSince = 0, tiltRafPending = false;
+      var tiltSmoothed = null, tiltCandidateDir = 0, tiltCandidateSince = 0;
+      var tiltNeedsNeutral = false, tiltNeutralRef = 0;
       /* Brave detection (navigator.brave.isBrave, Brave-only API): when the
          browser is Brave and no tilt data arrives, the blocker is Brave
          Shields — its fingerprinting protection stops pages reading motion
@@ -1230,7 +1255,11 @@
         feedTilt(v);
       }
       function feedTilt(v){
-        tiltValue = v;
+        /* Low-pass filter first — everything below judges the smoothed
+           signal, never the raw sample, so shake doesn't count. */
+        if (tiltSmoothed === null){ tiltSmoothed = v; }
+        else { tiltSmoothed = tiltSmoothed * 0.68 + v * 0.32; }
+        tiltValue = tiltSmoothed;
         tiltHasData = true;
         if (!tiltRafPending){
           tiltRafPending = true;
@@ -1238,18 +1267,48 @@
         }
         if (!state.tilt || !state.playing || state.paused) return;
         var now = Date.now();
+        var s = tiltSmoothed;
         if (tiltBaseline === null){
-          if (now >= tiltArmedAt){ tiltBaseline = v; }
+          if (tiltNeedsNeutral){
+            /* Still flipped (or wobbling near flipped): wait until the
+               phone is genuinely back near where it started. */
+            if (Math.abs(s - tiltNeutralRef) <= TILT_NEUTRAL_ZONE){
+              tiltNeedsNeutral = false;
+              tiltArmedAt = now + 350;
+            }
+            return;
+          }
+          if (now >= tiltArmedAt){
+            tiltBaseline = s;
+            tiltCandidateDir = 0; tiltCandidateSince = 0;
+          }
           return;
         }
-        if (now < tiltLockUntil) return;
-        var delta = v - tiltBaseline;
-        if (delta >= 0.45){ answer(true); tiltLockUntil = now + 1000; }
-        else if (delta <= -0.45){ answer(false); tiltLockUntil = now + 1000; }
+        if (now < tiltLockUntil){ tiltCandidateDir = 0; tiltCandidateSince = 0; return; }
+        var delta = s - tiltBaseline;
+        var dir = 0;
+        if (delta >= TILT_THRESHOLD) dir = 1;
+        else if (delta <= -TILT_THRESHOLD) dir = -1;
+        if (dir === 0){ tiltCandidateDir = 0; tiltCandidateSince = 0; return; }
+        if (tiltCandidateDir !== dir){ tiltCandidateDir = dir; tiltCandidateSince = now; return; }
+        if (now - tiltCandidateSince < TILT_HOLD_MS) return;
+        /* A firm flip, held — count it, then lock until the phone
+           returns to neutral (handled above via tiltNeedsNeutral). */
+        tiltNeutralRef = tiltBaseline;
+        tiltNeedsNeutral = true;
+        tiltCandidateDir = 0; tiltCandidateSince = 0;
+        tiltLockUntil = now + TILT_COOLDOWN_MS;
+        answer(dir > 0);
       }
       function armTiltBaselineSoon(){
         tiltBaseline = null;
-        tiltArmedAt = Date.now() + 550;
+        tiltCandidateDir = 0;
+        tiltCandidateSince = 0;
+        tiltArmedAt = Date.now() + TILT_REARM_DELAY_MS;
+        /* Deliberately does NOT clear tiltNeedsNeutral or tiltLockUntil:
+           when this runs from answer() after a tilt flip, the return-to-
+           neutral gate and the cooldown must survive into the next word.
+           For tap answers the gate is already clear, so nothing changes. */
       }
       function paintTiltMeters(){
         var pct = ((tiltValue + 1) / 2) * 100;
@@ -1456,7 +1515,7 @@
       }
       if ("serviceWorker" in navigator && /^https?:$/.test(window.location.protocol)){
         window.addEventListener("load", function(){
-          navigator.serviceWorker.register("data:application/javascript;base64,InVzZSBzdHJpY3QiOwovKiBDaGFyYWRlcyBHYW1lIHNlcnZpY2Ugd29ya2VyIOKAlCBjYWNoZXMgdGhlIHdob2xlIGdhbWUgc28gaXQgcGxheXMgb2ZmbGluZS4gKi8KdmFyIENBQ0hFID0gImNoYXJhZGVzLXY3IjsKdmFyIENPUkUgPSBbCiAgIi4uL2luZGV4Lmh0bWwiLAogICIuLi8iLAogICIuL21hbmlmZXN0LndlYm1hbmlmZXN0IiwKICAiLi9pY29uLTE5Mi5wbmciLAogICIuL2ljb24tNTEyLnBuZyIsCiAgIi4vaWNvbi1tYXNrYWJsZS01MTIucG5nIiwKICAiLi9hcHBsZS10b3VjaC1pY29uLnBuZyIsCiAgIi4vZm9udHMvZnJlZG9rYS53b2ZmMiIsCiAgIi4vZm9udHMvbnVuaXRvLndvZmYyIgpdOwoKc2VsZi5hZGRFdmVudExpc3RlbmVyKCJpbnN0YWxsIiwgZnVuY3Rpb24gKGV2ZW50KSB7CiAgZXZlbnQud2FpdFVudGlsKAogICAgY2FjaGVzLm9wZW4oQ0FDSEUpLnRoZW4oZnVuY3Rpb24gKGNhY2hlKSB7CiAgICAgIHJldHVybiBQcm9taXNlLmFsbChDT1JFLm1hcChmdW5jdGlvbiAodXJsKSB7CiAgICAgICAgcmV0dXJuIGNhY2hlLmFkZCh1cmwpLmNhdGNoKGZ1bmN0aW9uICgpIHsgLyogb25lIG1pc3NpbmcgZmlsZSBtdXN0IG5vdCBibG9jayB0aGUgcmVzdCAqLyB9KTsKICAgICAgfSkpOwogICAgfSkudGhlbihmdW5jdGlvbiAoKSB7IHJldHVybiBzZWxmLnNraXBXYWl0aW5nKCk7IH0pCiAgKTsKfSk7CgpzZWxmLmFkZEV2ZW50TGlzdGVuZXIoImFjdGl2YXRlIiwgZnVuY3Rpb24gKGV2ZW50KSB7CiAgZXZlbnQud2FpdFVudGlsKAogICAgY2FjaGVzLmtleXMoKS50aGVuKGZ1bmN0aW9uIChrZXlzKSB7CiAgICAgIHJldHVybiBQcm9taXNlLmFsbChrZXlzLm1hcChmdW5jdGlvbiAoaykgewogICAgICAgIHJldHVybiBrID09PSBDQUNIRSA/IG51bGwgOiBjYWNoZXMuZGVsZXRlKGspOwogICAgICB9KSk7CiAgICB9KS50aGVuKGZ1bmN0aW9uICgpIHsgcmV0dXJuIHNlbGYuY2xpZW50cy5jbGFpbSgpOyB9KQogICk7Cn0pOwoKc2VsZi5hZGRFdmVudExpc3RlbmVyKCJmZXRjaCIsIGZ1bmN0aW9uIChldmVudCkgewogIHZhciByZXEgPSBldmVudC5yZXF1ZXN0OwogIGlmIChyZXEubWV0aG9kICE9PSAiR0VUIikgcmV0dXJuOwogIC8qIFBhZ2UgbG9hZHM6IG5ldHdvcmstZmlyc3QuIEEgY2FjaGVkIHBhZ2UgbXVzdCBuZXZlciB0cmFwIGEgdmlldyAoYW4KICAgICBpbnN0YWxsZWQgYXBwLCBvciBhIGNoYXQgYXBwJ3MgaW4tcGFnZSBicm93c2VyKSBvbiBhIHN0YWxlIG9yIGJyb2tlbgogICAgIGNvcHkg4oCUIGZyZXNoIEhUTUwgd2lucyB3aGVuZXZlciB0aGVyZSBpcyBhIGNvbm5lY3Rpb24sIGFuZCB0aGUgY2FjaGUKICAgICBpcyBvbmx5IHRoZSBvZmZsaW5lIGZhbGxiYWNrLiBTdGF0aWMgZmlsZXMgc3RheSBjYWNoZS1maXJzdC4gKi8KICBpZiAocmVxLm1vZGUgPT09ICJuYXZpZ2F0ZSIpIHsKICAgIGV2ZW50LnJlc3BvbmRXaXRoKAogICAgICBmZXRjaChyZXEpLnRoZW4oZnVuY3Rpb24gKHJlcykgewogICAgICAgIGlmIChyZXMgJiYgcmVzLm9rICYmIG5ldyBVUkwocmVxLnVybCkub3JpZ2luID09PSBzZWxmLmxvY2F0aW9uLm9yaWdpbikgewogICAgICAgICAgdmFyIGNvcHkgPSByZXMuY2xvbmUoKTsKICAgICAgICAgIGNhY2hlcy5vcGVuKENBQ0hFKS50aGVuKGZ1bmN0aW9uIChjYWNoZSkgeyBjYWNoZS5wdXQoIi4uL2luZGV4Lmh0bWwiLCBjb3B5KTsgfSk7CiAgICAgICAgfQogICAgICAgIHJldHVybiByZXM7CiAgICAgIH0pLmNhdGNoKGZ1bmN0aW9uICgpIHsKICAgICAgICByZXR1cm4gY2FjaGVzLm1hdGNoKHJlcSwgeyBpZ25vcmVTZWFyY2g6IHRydWUgfSkudGhlbihmdW5jdGlvbiAoaGl0KSB7CiAgICAgICAgICByZXR1cm4gaGl0IHx8IGNhY2hlcy5tYXRjaCgiLi4vaW5kZXguaHRtbCIsIHsgaWdub3JlU2VhcmNoOiB0cnVlIH0pOwogICAgICAgIH0pOwogICAgICB9KQogICAgKTsKICAgIHJldHVybjsKICB9CiAgZXZlbnQucmVzcG9uZFdpdGgoCiAgICBjYWNoZXMubWF0Y2gocmVxLCB7IGlnbm9yZVNlYXJjaDogdHJ1ZSB9KS50aGVuKGZ1bmN0aW9uIChoaXQpIHsKICAgICAgaWYgKGhpdCkgcmV0dXJuIGhpdDsKICAgICAgcmV0dXJuIGZldGNoKHJlcSkudGhlbihmdW5jdGlvbiAocmVzKSB7CiAgICAgICAgaWYgKHJlcyAmJiByZXMub2sgJiYgbmV3IFVSTChyZXEudXJsKS5vcmlnaW4gPT09IHNlbGYubG9jYXRpb24ub3JpZ2luKSB7CiAgICAgICAgICB2YXIgY29weSA9IHJlcy5jbG9uZSgpOwogICAgICAgICAgY2FjaGVzLm9wZW4oQ0FDSEUpLnRoZW4oZnVuY3Rpb24gKGNhY2hlKSB7IGNhY2hlLnB1dChyZXEsIGNvcHkpOyB9KTsKICAgICAgICB9CiAgICAgICAgcmV0dXJuIHJlczsKICAgICAgfSkuY2F0Y2goZnVuY3Rpb24gKCkgewogICAgICAgIGlmIChyZXEubW9kZSA9PT0gIm5hdmlnYXRlIikgewogICAgICAgICAgcmV0dXJuIGNhY2hlcy5tYXRjaCgiLi4vaW5kZXguaHRtbCIsIHsgaWdub3JlU2VhcmNoOiB0cnVlIH0pOwogICAgICAgIH0KICAgICAgICB0aHJvdyBuZXcgRXJyb3IoIm9mZmxpbmUgYW5kIG5vdCBjYWNoZWQiKTsKICAgICAgfSk7CiAgICB9KQogICk7Cn0pOwo=").then(function(reg){
+          navigator.serviceWorker.register("data:application/javascript;base64,InVzZSBzdHJpY3QiOwovKiBDaGFyYWRlcyBHYW1lIHNlcnZpY2Ugd29ya2VyIOKAlCBjYWNoZXMgdGhlIHdob2xlIGdhbWUgc28gaXQgcGxheXMgb2ZmbGluZS4gKi8KdmFyIENBQ0hFID0gImNoYXJhZGVzLXY4IjsKdmFyIENPUkUgPSBbCiAgIi4uL2luZGV4Lmh0bWwiLAogICIuLi8iLAogICIuL21hbmlmZXN0LndlYm1hbmlmZXN0IiwKICAiLi9pY29uLTE5Mi5wbmciLAogICIuL2ljb24tNTEyLnBuZyIsCiAgIi4vaWNvbi1tYXNrYWJsZS01MTIucG5nIiwKICAiLi9hcHBsZS10b3VjaC1pY29uLnBuZyIsCiAgIi4vZm9udHMvZnJlZG9rYS53b2ZmMiIsCiAgIi4vZm9udHMvbnVuaXRvLndvZmYyIgpdOwoKc2VsZi5hZGRFdmVudExpc3RlbmVyKCJpbnN0YWxsIiwgZnVuY3Rpb24gKGV2ZW50KSB7CiAgZXZlbnQud2FpdFVudGlsKAogICAgY2FjaGVzLm9wZW4oQ0FDSEUpLnRoZW4oZnVuY3Rpb24gKGNhY2hlKSB7CiAgICAgIHJldHVybiBQcm9taXNlLmFsbChDT1JFLm1hcChmdW5jdGlvbiAodXJsKSB7CiAgICAgICAgcmV0dXJuIGNhY2hlLmFkZCh1cmwpLmNhdGNoKGZ1bmN0aW9uICgpIHsgLyogb25lIG1pc3NpbmcgZmlsZSBtdXN0IG5vdCBibG9jayB0aGUgcmVzdCAqLyB9KTsKICAgICAgfSkpOwogICAgfSkudGhlbihmdW5jdGlvbiAoKSB7IHJldHVybiBzZWxmLnNraXBXYWl0aW5nKCk7IH0pCiAgKTsKfSk7CgpzZWxmLmFkZEV2ZW50TGlzdGVuZXIoImFjdGl2YXRlIiwgZnVuY3Rpb24gKGV2ZW50KSB7CiAgZXZlbnQud2FpdFVudGlsKAogICAgY2FjaGVzLmtleXMoKS50aGVuKGZ1bmN0aW9uIChrZXlzKSB7CiAgICAgIHJldHVybiBQcm9taXNlLmFsbChrZXlzLm1hcChmdW5jdGlvbiAoaykgewogICAgICAgIHJldHVybiBrID09PSBDQUNIRSA/IG51bGwgOiBjYWNoZXMuZGVsZXRlKGspOwogICAgICB9KSk7CiAgICB9KS50aGVuKGZ1bmN0aW9uICgpIHsgcmV0dXJuIHNlbGYuY2xpZW50cy5jbGFpbSgpOyB9KQogICk7Cn0pOwoKc2VsZi5hZGRFdmVudExpc3RlbmVyKCJmZXRjaCIsIGZ1bmN0aW9uIChldmVudCkgewogIHZhciByZXEgPSBldmVudC5yZXF1ZXN0OwogIGlmIChyZXEubWV0aG9kICE9PSAiR0VUIikgcmV0dXJuOwogIC8qIFBhZ2UgbG9hZHM6IG5ldHdvcmstZmlyc3QuIEEgY2FjaGVkIHBhZ2UgbXVzdCBuZXZlciB0cmFwIGEgdmlldyAoYW4KICAgICBpbnN0YWxsZWQgYXBwLCBvciBhIGNoYXQgYXBwJ3MgaW4tcGFnZSBicm93c2VyKSBvbiBhIHN0YWxlIG9yIGJyb2tlbgogICAgIGNvcHkg4oCUIGZyZXNoIEhUTUwgd2lucyB3aGVuZXZlciB0aGVyZSBpcyBhIGNvbm5lY3Rpb24sIGFuZCB0aGUgY2FjaGUKICAgICBpcyBvbmx5IHRoZSBvZmZsaW5lIGZhbGxiYWNrLiBTdGF0aWMgZmlsZXMgc3RheSBjYWNoZS1maXJzdC4gKi8KICBpZiAocmVxLm1vZGUgPT09ICJuYXZpZ2F0ZSIpIHsKICAgIGV2ZW50LnJlc3BvbmRXaXRoKAogICAgICBmZXRjaChyZXEpLnRoZW4oZnVuY3Rpb24gKHJlcykgewogICAgICAgIGlmIChyZXMgJiYgcmVzLm9rICYmIG5ldyBVUkwocmVxLnVybCkub3JpZ2luID09PSBzZWxmLmxvY2F0aW9uLm9yaWdpbikgewogICAgICAgICAgdmFyIGNvcHkgPSByZXMuY2xvbmUoKTsKICAgICAgICAgIGNhY2hlcy5vcGVuKENBQ0hFKS50aGVuKGZ1bmN0aW9uIChjYWNoZSkgeyBjYWNoZS5wdXQoIi4uL2luZGV4Lmh0bWwiLCBjb3B5KTsgfSk7CiAgICAgICAgfQogICAgICAgIHJldHVybiByZXM7CiAgICAgIH0pLmNhdGNoKGZ1bmN0aW9uICgpIHsKICAgICAgICByZXR1cm4gY2FjaGVzLm1hdGNoKHJlcSwgeyBpZ25vcmVTZWFyY2g6IHRydWUgfSkudGhlbihmdW5jdGlvbiAoaGl0KSB7CiAgICAgICAgICByZXR1cm4gaGl0IHx8IGNhY2hlcy5tYXRjaCgiLi4vaW5kZXguaHRtbCIsIHsgaWdub3JlU2VhcmNoOiB0cnVlIH0pOwogICAgICAgIH0pOwogICAgICB9KQogICAgKTsKICAgIHJldHVybjsKICB9CiAgZXZlbnQucmVzcG9uZFdpdGgoCiAgICBjYWNoZXMubWF0Y2gocmVxLCB7IGlnbm9yZVNlYXJjaDogdHJ1ZSB9KS50aGVuKGZ1bmN0aW9uIChoaXQpIHsKICAgICAgaWYgKGhpdCkgcmV0dXJuIGhpdDsKICAgICAgcmV0dXJuIGZldGNoKHJlcSkudGhlbihmdW5jdGlvbiAocmVzKSB7CiAgICAgICAgaWYgKHJlcyAmJiByZXMub2sgJiYgbmV3IFVSTChyZXEudXJsKS5vcmlnaW4gPT09IHNlbGYubG9jYXRpb24ub3JpZ2luKSB7CiAgICAgICAgICB2YXIgY29weSA9IHJlcy5jbG9uZSgpOwogICAgICAgICAgY2FjaGVzLm9wZW4oQ0FDSEUpLnRoZW4oZnVuY3Rpb24gKGNhY2hlKSB7IGNhY2hlLnB1dChyZXEsIGNvcHkpOyB9KTsKICAgICAgICB9CiAgICAgICAgcmV0dXJuIHJlczsKICAgICAgfSkuY2F0Y2goZnVuY3Rpb24gKCkgewogICAgICAgIGlmIChyZXEubW9kZSA9PT0gIm5hdmlnYXRlIikgewogICAgICAgICAgcmV0dXJuIGNhY2hlcy5tYXRjaCgiLi4vaW5kZXguaHRtbCIsIHsgaWdub3JlU2VhcmNoOiB0cnVlIH0pOwogICAgICAgIH0KICAgICAgICB0aHJvdyBuZXcgRXJyb3IoIm9mZmxpbmUgYW5kIG5vdCBjYWNoZWQiKTsKICAgICAgfSk7CiAgICB9KQogICk7Cn0pOwo=").then(function(reg){
             /* Ask for an update check right away instead of waiting for the
                browser's next scheduled one — this is how a fix reaches a
                view that has been serving the old copy. */
