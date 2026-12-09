@@ -282,7 +282,32 @@
         font-variant-numeric:tabular-nums;
       }
       .timer-num.low{ color:var(--amber); animation:pulse .5s ease infinite alternate; }
+      .timer-num.urgent{ color:#fff; background:var(--pass-dark); border-radius:999px; padding:2px 10px; animation:pulse .38s ease infinite alternate; }
       @keyframes pulse{ from{ transform:scale(1); } to{ transform:scale(1.14); } }
+      .timer-fill.urgent{ background:var(--pass-dark); }
+      /* Final-seconds big countdown — pops once per second, fades, never blocks taps */
+      .final-count{
+        position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+        pointer-events:none; z-index:4; opacity:0;
+      }
+      .final-count.show{ opacity:1; }
+      .final-count-num{
+        font-family:"Fredoka",sans-serif; font-weight:700; line-height:1;
+        font-size:clamp(5.5rem, 32vmin, 11rem); color:var(--amber);
+        text-shadow:0 8px 0 rgba(0,0,0,.28), 0 0 0 #fff;
+        -webkit-text-stroke:3px rgba(0,0,0,.18);
+      }
+      .final-count-num.pop{ animation:finalpop .82s ease both; }
+      .final-count-num.urgent{ color:#fff; }
+      .final-count-badge{
+        display:flex; flex-direction:column; align-items:center; justify-content:center;
+        width:min(64vmin, 320px); height:min(64vmin, 320px); padding:18px;
+        border-radius:50%; background:rgba(18,8,46,.72); border:6px solid var(--amber);
+        box-shadow:0 18px 50px rgba(0,0,0,.35);
+      }
+      .final-count-badge.urgent{ border-color:var(--pass); background:rgba(120,12,8,.82); }
+      .final-count-label{ font-family:"Fredoka",sans-serif; font-weight:700; font-size:1.15rem; letter-spacing:.14em; color:#fff; margin-top:2px; }
+      @keyframes finalpop{ 0%{ transform:scale(1.65); opacity:0; } 28%{ transform:scale(1); opacity:1; } 78%{ transform:scale(.96); opacity:1; } 100%{ transform:scale(.94); opacity:.92; } }
       .btn-pause{
         width:48px; height:48px; border-radius:50%; background:rgba(255,255,255,.22);
         color:#fff; font-size:1.15rem; font-weight:900; flex:none;
@@ -441,7 +466,7 @@
       }
       @media (prefers-reduced-motion: reduce){
         .rotate-icon{ animation:none; }
-        .word.pop, .count-num.zoom, .timer-num.low{ animation:none; }
+        .word.pop, .count-num.zoom, .timer-num.low, .timer-num.urgent, .final-count-num.pop{ animation:none; }
         .deck-card, .btn-answer{ transition:none; }
       }
     </style>
@@ -470,6 +495,7 @@
             <div class="setup-group">
               <div class="glabel">Round length</div>
               <div class="pill-row" id="time-pills" role="radiogroup" aria-label="Round length">
+                <button class="pill" data-secs="10" role="radio" aria-checked="false">10 sec</button>
                 <button class="pill" data-secs="30" role="radio" aria-checked="false">30 sec</button>
                 <button class="pill selected" data-secs="60" role="radio" aria-checked="true">60 sec</button>
                 <button class="pill" data-secs="90" role="radio" aria-checked="false">90 sec</button>
@@ -570,6 +596,12 @@
       <div class="answer-row">
         <button class="btn-answer btn-pass" id="btn-pass">✕ PASS<small>tap if you're stuck</small></button>
         <button class="btn-answer btn-correct" id="btn-correct">✓ GOT IT<small>tap when you guess it</small></button>
+      </div>
+      <div class="final-count" id="final-count" aria-hidden="true">
+        <div class="final-count-badge" id="final-count-badge">
+          <div class="final-count-num" id="final-count-num">10</div>
+          <div class="final-count-label">LEFT</div>
+        </div>
       </div>
       <div class="pause-overlay" id="pause-overlay">
         <h2>Paused</h2>
@@ -788,6 +820,15 @@
       function sndPass(){ tone(196, 0.22, "sawtooth", 0, 0.12); }
       function sndCount(final){ if (final){ tone(880, 0.35, "sine", 0); tone(1174, 0.45, "sine", 0.12); } else { tone(520, 0.14, "sine", 0); } }
       function sndTick(){ tone(1050, 0.05, "square", 0, 0.06); }
+      /* Standard rounds (30/60/90/120s): six beeps total — one at 10s
+         left, then one per second for the final 5 seconds (5, 4, 3, 2, 1).
+         No beeps at 9–6. Quick rounds (10s): just three beeps, at 3, 2, 1,
+         and no beep at 10s left. 10 / 5 / 4: steady beep. 3–1: higher,
+         louder beep. */
+      function sndCountdown(sec){
+        if (sec <= 3){ tone(1318, 0.18, "sine", 0, 0.30); }
+        else { tone(880, 0.13, "sine", 0, 0.24); }
+      }
       function sndEnd(){ tone(784, 0.18, "sine", 0); tone(587, 0.18, "sine", 0.16); tone(392, 0.4, "sine", 0.32); }
       function vibrate(pattern){ if (navigator.vibrate){ try { navigator.vibrate(pattern); } catch (e){} } }
 
@@ -1010,6 +1051,7 @@
         state.playing = true;
         state.paused = false;
         state.lastTickSec = -1;
+        hideFinalCount();
         $("pause-overlay").classList.remove("open");
         $("play-tilt-hint").style.display = state.tilt ? "block" : "none";
         $("play-tilt-meter").style.display = state.tilt ? "block" : "none";
@@ -1030,21 +1072,65 @@
         armTiltBaselineSoon();
       }
 
+      var finalCountHideId = null;
+      function showFinalCount(secs){
+        var wrap = $("final-count"), num = $("final-count-num"), badge = $("final-count-badge");
+        if (!wrap || !num || !badge) return;
+        num.textContent = secs;
+        var urgent = secs <= 3;
+        num.classList.toggle("urgent", urgent);
+        badge.classList.toggle("urgent", urgent);
+        wrap.classList.add("show");
+        num.classList.remove("pop"); void num.offsetWidth; num.classList.add("pop");
+        if (finalCountHideId) clearTimeout(finalCountHideId);
+        /* Pop in for most of the second, then clear so the word shows again */
+        finalCountHideId = setTimeout(function(){ wrap.classList.remove("show"); }, 820);
+      }
+      function hideFinalCount(){
+        var wrap = $("final-count");
+        if (wrap) wrap.classList.remove("show");
+        if (finalCountHideId){ clearTimeout(finalCountHideId); finalCountHideId = null; }
+      }
       function tickTimer(){
         if (!state.playing || state.paused) return;
         var remain = state.endAt - Date.now();
-        if (remain <= 0){ updateTimerUI(0); endRound(); return; }
+        if (remain <= 0){ updateTimerUI(0); hideFinalCount(); endRound(); return; }
         var secs = Math.ceil(remain / 1000);
         updateTimerUI(secs);
-        if (secs <= 5 && secs !== state.lastTickSec){ state.lastTickSec = secs; sndTick(); }
+        /* Split by round length:
+           - Standard rounds (30/60/90/120s): big visual countdown from
+             10s left (10 down to 1). Beeps: one at 10, then one each at
+             5, 4, 3, 2, 1. Silent at 9, 8, 7, 6.
+           - Quick rounds (10s): no beep or big countdown at the start —
+             just three beeps, one per second for the last 3 seconds
+             (3, 2, 1), with the big countdown on those seconds only. */
+        var isQuick = state.seconds <= 10;
+        var visualFrom = isQuick ? 3 : 10;
+        if (secs <= visualFrom && secs !== state.lastTickSec){
+          state.lastTickSec = secs;
+          showFinalCount(secs);
+          var shouldBeep = isQuick ? secs <= 3 : (secs === 10 || secs <= 5);
+          if (shouldBeep){
+            sndCountdown(secs);
+            /* Holder can't see the screen — a buzz with each beep lets them feel it too */
+            vibrate(secs <= 3 ? 70 : 35);
+          }
+        }
       }
       function updateTimerUI(secs){
         $("timer-num").textContent = secs;
         var pct = state.seconds > 0 ? (secs / state.seconds) * 100 : 0;
         $("timer-fill").style.width = pct + "%";
-        var low = secs <= 10;
-        $("timer-fill").classList.toggle("low", low);
-        $("timer-num").classList.toggle("low", low);
+        /* Quick (10s) rounds only warn in their last 3 seconds — warning
+           from 10s left would mean the whole round. */
+        var warnAt = state.seconds <= 10 ? 3 : 10;
+        var low = secs <= warnAt && secs > 0;
+        var urgent = secs <= 3 && secs > 0;
+        $("timer-fill").classList.toggle("low", low && !urgent);
+        $("timer-fill").classList.toggle("urgent", urgent);
+        $("timer-num").classList.toggle("low", low && !urgent);
+        $("timer-num").classList.toggle("urgent", urgent);
+        if (!low) hideFinalCount();
       }
 
       function currentWord(){ return state.pool[state.idx % state.pool.length]; }
@@ -1095,8 +1181,10 @@
         state.paused = on;
         $("pause-overlay").classList.toggle("open", on);
         if (on){
+          hideFinalCount();
           state.remainingMs = Math.max(0, state.endAt - Date.now());
         } else {
+          state.lastTickSec = -1;
           state.endAt = Date.now() + state.remainingMs;
         }
       }
@@ -1108,6 +1196,7 @@
         if (!state.playing) return;
         state.playing = false;
         state.paused = false;
+        hideFinalCount();
         clearInterval(state.timerId);
         releaseWake();
         unlockLandscape();
