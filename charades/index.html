@@ -348,29 +348,30 @@
       .timer-num.urgent{ color:#fff; background:var(--pass-dark); border-radius:999px; padding:2px 10px; animation:pulse .38s ease infinite alternate; }
       @keyframes pulse{ from{ transform:scale(1); } to{ transform:scale(1.14); } }
       .timer-fill.urgent{ background:var(--pass-dark); }
-      /* Final-seconds big countdown — pops once per second, fades, never blocks taps */
+      /* Final-seconds countdown — small badge tucked in the top-right
+         corner so it never covers the word; pops briefly each second */
       .final-count{
-        position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
-        pointer-events:none; z-index:4; opacity:0;
+        position:absolute; top:calc(84px + env(safe-area-inset-top, 0px)); right:14px;
+        display:flex; pointer-events:none; z-index:4; opacity:0;
       }
       .final-count.show{ opacity:1; }
       .final-count-num{
         font-family:"Fredoka",sans-serif; font-weight:700; line-height:1;
-        font-size:clamp(5.5rem, 32vmin, 11rem); color:var(--amber);
-        text-shadow:0 8px 0 rgba(0,0,0,.28), 0 0 0 #fff;
-        -webkit-text-stroke:3px rgba(0,0,0,.18);
+        font-size:2.7rem; color:var(--amber);
+        text-shadow:0 4px 0 rgba(0,0,0,.28), 0 0 0 #fff;
+        -webkit-text-stroke:2px rgba(0,0,0,.18);
       }
-      .final-count-num.pop{ animation:finalpop .82s ease both; }
+      .final-count-num.pop{ animation:finalpop .45s ease both; }
       .final-count-num.urgent{ color:#fff; }
       .final-count-badge{
         display:flex; flex-direction:column; align-items:center; justify-content:center;
-        width:min(64vmin, 320px); height:min(64vmin, 320px); padding:18px;
-        border-radius:50%; background:rgba(18,8,46,.72); border:6px solid var(--amber);
-        box-shadow:0 18px 50px rgba(0,0,0,.35);
+        width:96px; height:96px; padding:8px;
+        border-radius:50%; background:rgba(18,8,46,.72); border:4px solid var(--amber);
+        box-shadow:0 10px 28px rgba(0,0,0,.35);
       }
       .final-count-badge.urgent{ border-color:var(--pass); background:rgba(120,12,8,.82); }
-      .final-count-label{ font-family:"Fredoka",sans-serif; font-weight:700; font-size:1.15rem; letter-spacing:.14em; color:#fff; margin-top:2px; }
-      @keyframes finalpop{ 0%{ transform:scale(1.65); opacity:0; } 28%{ transform:scale(1); opacity:1; } 78%{ transform:scale(.96); opacity:1; } 100%{ transform:scale(.94); opacity:.92; } }
+      .final-count-label{ font-family:"Fredoka",sans-serif; font-weight:700; font-size:.62rem; letter-spacing:.12em; color:#fff; margin-top:2px; }
+      @keyframes finalpop{ 0%{ transform:scale(1.5); opacity:0; } 30%{ transform:scale(1); opacity:1; } 100%{ transform:scale(.95); opacity:1; } }
       .btn-pause{
         width:48px; height:48px; border-radius:50%; background:rgba(255,255,255,.22);
         color:#fff; font-size:1.15rem; font-weight:900; flex:none;
@@ -1326,8 +1327,9 @@
         wrap.classList.add("show");
         num.classList.remove("pop"); void num.offsetWidth; num.classList.add("pop");
         if (finalCountHideId) clearTimeout(finalCountHideId);
-        /* Pop in for most of the second, then clear so the word shows again */
-        finalCountHideId = setTimeout(function(){ wrap.classList.remove("show"); }, 820);
+        /* Flash briefly in the corner, then clear well before the next
+           second so the word stays readable */
+        finalCountHideId = setTimeout(function(){ wrap.classList.remove("show"); }, 450);
       }
       function hideFinalCount(){
         var wrap = $("final-count");
@@ -1515,25 +1517,30 @@
            - devicemotion: accelerationIncludingGravity.z / 9.81
          Michael's mapping: flip DOWN (signal falls) = GOT IT,
          flip UP (signal rises) = PASS. */
-      /* Sensitivity tuning — deliberately much less twitchy than a raw
-         threshold: a flip only counts when ALL of these pass.
-           - THRESHOLD 0.62 (was 0.45): needs a firm, full flip, not a lean
-             or a shake. The signal runs -1..1, so 0.62 is most of the way.
-           - HOLD 150ms: the flip has to stay past the threshold briefly,
-             so a jolt / hand tremor that spikes and drops never fires.
-           - COOLDOWN 1400ms (was 1000ms) after every answer.
+      /* Sensitivity tuning — Michael asked for a noticeably more
+         responsive flip (v17: "the flip is not sensitive enough"), so the
+         gates are loosened from the earlier strict set, but the
+         double-fire protection stays:
+           - THRESHOLD 0.40 (was 0.62): a moderate, deliberate flip counts —
+             roughly half of the signal's -1..1 range, no need for a full
+             swing all the way over.
+           - HOLD 60ms (was 150ms): the flip only has to stay past the
+             threshold for a beat, so quick flips register; the smoothing
+             below still keeps single-sample spikes from firing.
+           - COOLDOWN 800ms (was 1400ms) after every answer.
            - RETURN-TO-NEUTRAL: after a flip fires, the phone must come
-             back within 0.20 of its pre-flip position before the next
+             back within 0.28 of its pre-flip position before the next
              flip can arm — the same flip held in place, or wobbling
              around the flipped position, can never double-fire.
-           - Smoothing: the raw signal is low-pass filtered so sensor
+           - Smoothing: the raw signal is low-pass filtered (0.5/0.5, was
+             0.68/0.32 — lighter now for a faster response) so sensor
              jitter and shaky hands are averaged out before any of the
              above is judged. */
-      var TILT_THRESHOLD = 0.62;
-      var TILT_HOLD_MS = 150;
-      var TILT_COOLDOWN_MS = 1400;
-      var TILT_REARM_DELAY_MS = 900;
-      var TILT_NEUTRAL_ZONE = 0.20;
+      var TILT_THRESHOLD = 0.40;
+      var TILT_HOLD_MS = 60;
+      var TILT_COOLDOWN_MS = 800;
+      var TILT_REARM_DELAY_MS = 400;
+      var TILT_NEUTRAL_ZONE = 0.28;
       var tiltBaseline = null, tiltArmedAt = 0, tiltLockUntil = 0, tiltListening = false;
       var tiltValue = 0, tiltHasData = false, tiltListenSince = 0, tiltRafPending = false;
       var tiltSmoothed = null, tiltCandidateDir = 0, tiltCandidateSince = 0;
@@ -1636,7 +1643,7 @@
         /* Low-pass filter first — everything below judges the smoothed
            signal, never the raw sample, so shake doesn't count. */
         if (tiltSmoothed === null){ tiltSmoothed = v; }
-        else { tiltSmoothed = tiltSmoothed * 0.68 + v * 0.32; }
+        else { tiltSmoothed = tiltSmoothed * 0.5 + v * 0.5; }
         tiltValue = tiltSmoothed;
         tiltHasData = true;
         if (!tiltRafPending){
@@ -1652,7 +1659,7 @@
                phone is genuinely back near where it started. */
             if (Math.abs(s - tiltNeutralRef) <= TILT_NEUTRAL_ZONE){
               tiltNeedsNeutral = false;
-              tiltArmedAt = now + 350;
+              tiltArmedAt = now + 150;
             }
             return;
           }
