@@ -82,7 +82,7 @@ select,input[type=text],input[type=date],input[type=number],textarea{background:
 .form label{font-size:13px;color:var(--mute);display:grid;gap:3px}
 .rep{border-left:3px solid var(--c,#666);padding:4px 0 4px 10px;margin:8px 0;font-size:14px}
 .rep .t{font-size:12.5px;color:var(--mute)}
-.notes p,.notes li{font-size:14px;color:#cad8d0}.notes ul{padding-left:18px;margin:4px 0}
+.notes p,.notes li{font-size:14px;color:#cad8d0}.notes ul{padding-left:18px;margin:4px 0}.notes .mono{display:inline-block;font:600 13px/1.45 ui-monospace,Menlo,Consolas,monospace;color:#e9f1ec;background:rgba(255,255,255,.06);border-radius:6px;padding:4px 8px}
 .warn{background:#2a1e12;border:1px solid #6b4a1f;border-radius:10px;padding:8px 10px;font-size:13.5px;color:#f3d9b5;margin:8px 0}
 .spark{width:100%;height:96px;display:block}
 .leaflet-control-zoom a{width:40px!important;height:40px!important;line-height:38px!important;background:var(--panel)!important;color:var(--tx)!important;border-color:var(--line)!important}
@@ -127,7 +127,7 @@ select,input[type=text],input[type=date],input[type=number],textarea{background:
  <div id="top">
   <div class="brand">
    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 20c5-6 9-6 13 0s8 6 13 0" fill="none" stroke="#00f5d4" stroke-width="3" stroke-linecap="round"/><path d="M6 12c4 3 16 3 20 0l-2 4c-4 2-12 2-16 0z" fill="#ffd166"/></svg>
-   <div><h1>Paddle depth map</h1><div class="sub">Central New York · 6 watersheds · model run <span id="built"></span></div></div>
+   <div><h1>Paddle depth map</h1><div class="sub">Central NY to Allegany County · <span id="nhu"></span> watersheds · model run <span id="built"></span></div></div>
   </div>
   <div class="search"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="#9db1a6" stroke-width="2"/><path d="M15 15l6 6" stroke="#9db1a6" stroke-width="2" stroke-linecap="round"/></svg>
    <input id="q" type="search" placeholder="River, lake, launch or town" autocomplete="off" aria-label="Search"></div>
@@ -216,7 +216,7 @@ map.createPane('water').style.zIndex=420;
 map.createPane('pts').style.zIndex=610;
 map.createPane('windf').style.zIndex=300;map.getPane('windf').style.pointerEvents='none';
 map.createPane('windp').style.zIndex=430;map.getPane('windp').style.pointerEvents='none';
-map.setView([42.75,-76.1],9);
+map.setView([42.6,-76.7],8.5);
 
 // ---------- base maps: own relief image, or picture tiles (these need a hosted page; the private preview blocks them)
 let reliefLayer=null;
@@ -245,7 +245,7 @@ function setBase(k,first){if(!BASES[k])k='relief';
 function setRiverOp(){map.getPane('water').style.opacity=S.riverOp}
 
 // ---------- wind, Windy style: colour field for speed and moving streaks, from Open-Meteo
-const WIND_GRID={lat0:41.7,lon0:-77.8,step:0.2,nx:18,ny:12}; // must match pipeline/wind.py
+const WIND_GRID={lat0:41.5,lon0:-78.7,step:0.2,nx:23,ny:13}; // must match pipeline/wind.py
 const WCOL=[[0,[98,113,183]],[2,[57,97,159]],[4,[74,148,169]],[6,[77,141,123]],[8,[83,165,83]],[10,[53,159,53]],[12,[167,157,81]],[14,[159,127,58]],[16,[161,108,92]],[19,[129,58,78]],[22,[175,80,136]],[26,[117,74,147]]];
 const wcol=ms=>{let a=WCOL[0],b=WCOL[WCOL.length-1];for(let k=0;k<WCOL.length-1;k++)if(ms>=WCOL[k][0]&&ms<=WCOL[k+1][0]){a=WCOL[k];b=WCOL[k+1];break}
  const f=b[0]>a[0]?clamp((ms-a[0])/(b[0]-a[0]),0,1):1;return a[1].map((v,i)=>Math.round(v+(b[1][i]-v)*f))};
@@ -262,7 +262,7 @@ function windText(lo,la){if(!W.d)return '';const w=windAt(lo,la,W.ti);if(!w)retu
  return `${Math.round(sp*MPH)} mph from the ${COMPASS[Math.round(from/22.5)%16]}, gusts ${Math.round(w.g*MPH)} mph`}
 function parseWindJson(j){const ms=j.times.map(t=>Date.parse(t+'Z'));return {ms,u:j.u,v:j.v,g:j.g,built:j.built}}
 async function loadWind(){
- try{W.d=parseWindJson(await (await fetch('data/wind.json')).json())}catch(e){}
+ try{const j=await (await fetch('data/wind.json')).json();const g=WIND_GRID;if(j.nx===g.nx&&j.ny===g.ny&&Math.abs(j.lon0-g.lon0)<1e-6&&Math.abs(j.lat0-g.lat0)<1e-6)W.d=parseWindJson(j)}catch(e){}
  // file is refreshed daily; if it's more than 6 hours old, try Open-Meteo directly for fresher hours
  const age=W.d?Date.now()-Date.parse(W.d.built.replace(' UTC','Z').replace(' ','T')):1e12;
  if(age>6*3600e3){try{const g=WIND_GRID,pts=[];for(let j=0;j<g.ny;j++)for(let i=0;i<g.nx;i++)pts.push([+(g.lat0+g.step*j).toFixed(2),+(g.lon0+g.step*i).toFixed(2)]);
@@ -614,26 +614,90 @@ function renderMine(){
  <div id="pastebox"></div>`;
 }
 function renderHow(){
+ const v=D.meta.valid||null, ng=gauges.filter(g=>g.qobs!=null).length;
+ const hu=(D.meta.hu8||[]).map(h=>esc(h[1])).join(', ');
+ const ex=`<span class="mono">`, xe=`</span>`;
  return `<div class="notes"><h2>How the depth is worked out</h2>
- <p>This is a first version for six watersheds around Cortland, Ithaca, Syracuse and Oneida Lake. It estimates depth from flow, slope and river size. It has not yet learned from your trips.</p>
+ <p>This map covers ${(D.meta.hu8||[]).length} watersheds from the Susquehanna headwaters and Oneida Lake west through the Finger Lakes, the Genesee valley, the Southern Tier and Allegany County: ${hu}. It does not measure any river. It estimates how deep each river is at its shallow spots from four things: how big the river is, how steep it is, how much water is flowing, and what the nearest USGS gauge says right now. It has not yet learned from anyone's trips.</p>
+
+ <h3>1. Which water is on the map</h3>
+ <p>The rivers come from the USGS high-resolution river network (NHDPlus HR, the 1:24,000 map of every stream). I keep every stream that drains at least 8 km² (about 3 square miles), plus canals. Each river is cut into pieces about 250 m long (about 800 ft), and every piece gets its own depth. Lakes and ponds are drawn but not scored yet. Dams and waterfalls come from the same USGS data.</p>
+
+ <h3>2. How steep each piece is</h3>
+ <p>Steep water is fast and shallow; flat water is slow and deep. Slope comes from the USGS 3DEP 10 m elevation model, which across most of New York is built from lidar. I read the ground height every 20 m along the river line, smooth out bumps from bridges and trees, and force it to only run downhill. That gives two slopes:</p>
  <ul>
- <li><b>Rivers:</b> USGS high-resolution river network (NHDPlus HR), streams draining 8 km² or more, cut into 250 m pieces.</li>
- <li><b>Slope:</b> USGS 10 m elevation, read every 20 m along each river.</li>
- <li><b>Flow now and for 10 days:</b> NOAA National Water Model, run of ${esc(D.meta.times[0])} UTC, scaled to each piece's long-term average flow.</li>
- <li><b>Monthly odds:</b> the same model's daily flows for ${esc(D.meta.years)}.</li>
- <li><b>Depth:</b> Manning's equation with a width that grows with drainage area. Steeper pieces than the river around them are treated as riffles and get a shallower "shallow-spot depth".</li>
- <li><b>Gauges:</b> where a USGS gauge sits on the same river, the model is scaled to what the gauge reads now (${gauges.filter(g=>g.qobs!=null).length} gauges with a reading).</li>
- <li><b>Old aerial photos:</b> New York flies the whole state every few years, mostly in April and May before the leaves come out. A stretch card can list the photo flights over that spot and what the river gauge read in that month, so you can tell whether the rocks you see were at low or high water.</li>
+ <li><b>Local slope:</b> the drop over that one 250 m piece.</li>
+ <li><b>River slope:</b> the typical drop for that whole reach, half from my elevation reading and half from USGS's own reach slope. It is never set below 0.2 m per km, because even flat-looking water moves.</li>
  </ul>
+ <p>When a piece drops much faster than the river around it, it is almost always a riffle or gravel bar, which is where you scrape. So each piece gets a <b>riffle factor</b>:</p>
+ <ul>
+ <li>local slope at least 2 times the river slope, or steeper than 1.5%: depth × 0.5</li>
+ <li>1.2 to 2 times: depth × 0.65</li>
+ <li>0.6 to 1.2 times (normal): depth × 0.8</li>
+ <li>flatter than the river around it (a pool): depth × 1.0</li>
+ </ul>
+
+ <h3>3. How much water is flowing</h3>
+ <p>Flow comes from NOAA's National Water Model, which runs for every stream in the country. It is driven by measured rain and snow (radar plus rain gauges) and by snowmelt and soil moisture, and it nudges itself toward USGS gauge readings. Rain and weather enter the map this way: when it rains, the model's flow goes up, and the depths follow. The 10-day forecast uses the model's medium-range run, which is driven by the GFS weather forecast.</p>
+ <p>The model's own idea of how big a small creek is can be off, so I don't use its flow directly. I use it only to say how wet things are compared with normal, and multiply that by USGS's long-term average flow for that exact stream:</p>
+ <p>${ex}flow now = USGS average flow × (model flow now ÷ model average flow)${xe}</p>
+ <p>So if the model says a creek is running at 3 times its normal, the map uses 3 times that creek's USGS average. Where the USGS average looks broken (less than a third of what the drainage area suggests), I use 0.02 m³/s per km² of drainage instead, which is about normal for this part of New York. The model average comes from its daily flows for ${esc(D.meta.years)}.</p>
+
+ <h3>4. From flow to depth</h3>
+ <p>This is the core of the map. It uses Manning's equation, the standard formula engineers use for how deep water runs in a channel of a given width, slope and roughness:</p>
+ <p>${ex}flow = (1/n) × width × depth^(5/3) × √slope${xe}</p>
+ <p>Turned around to give depth:</p>
+ <p>${ex}depth = ( n × flow ÷ (width × √slope) )^0.6${xe}</p>
+ <ul>
+ <li><b>n, roughness:</b> 0.04 for creeks and 0.035 for rivers draining more than 500 km². That is a typical value for gravel and cobble streams.</li>
+ <li><b>Width:</b> nobody has measured most creek widths, so I estimate the full-bank width from drainage area with a regional-curve formula of the kind used for Northeast streams: ${ex}width at bankfull (m) = 2.70 × drainage area (km²)^0.352${xe}. A 100 km² creek is about 13 m wide at bankfull; a 1,000 km² river about 30 m.</li>
+ <li><b>Width at lower flows:</b> a river gets narrower as it drops, but slowly. I use ${ex}width = bankfull width × (flow ÷ bankfull flow)^0.15${xe}, a common hydraulic-geometry rule. 0.15 is on the low side on purpose, because riffles change width less than pools.</li>
+ <li><b>Bankfull flow:</b> the typical biggest flow of the year, taken as the middle (median) of the yearly highest daily flow over ${esc(D.meta.years)}. Roughly the flood that comes back every two years.</li>
+ </ul>
+ <p>Putting width into the depth formula and simplifying gives one number per piece and a power of flow:</p>
+ <p>${ex}shallow-spot depth = riffle factor × C × flow^0.51${xe}</p>
+ <p>where C holds the roughness, width and slope for that piece. That is what each piece stores, so the page can redo the depth instantly for any flow. The exponent 0.51 means depth grows a bit faster than the square root of flow: twice the flow gives about 1.4 times the depth, and a quarter of the flow gives about half the depth.</p>
+ <p>Above bankfull flow a piece is marked as high and pushy. Canals and canalized navigation rivers (the big lower parts of the Seneca, Oneida, Oswego and Clyde rivers) are treated as always deep enough.</p>
+
+ <h3>5. Correcting with USGS gauges</h3>
+ <p>Where a USGS gauge sits on the same river, I compare what the gauge reads with what the model says for that spot:</p>
+ <p>${ex}gauge factor = gauge flow ÷ model flow${xe}</p>
+ <p>That factor is kept between 0.25 and 4, so one odd reading can't wreck a whole river. It is applied to every piece on the same river path whose drainage area is between a third and three times the gauge's, and to every forecast day as well, on the idea that if the model is running 30% low today it will probably keep running low. A tributary without a gauge gets no correction. ${ng} gauges have a reading right now. You can turn the correction off in Settings to see the raw model.</p>
+
+ <h3>6. Colours</h3>
+ <ul>
+ <li><b>Red:</b> under your minimum (${Math.round(S.minD/2.54)} in now), you'll be walking.</li>
+ <li><b>Yellow:</b> minimum to 1 ft, you'll scrape.</li>
+ <li><b>Light green:</b> 1 ft to your good depth (${Math.round(S.goodD/2.54)} in now).</li>
+ <li><b>Green:</b> good depth or more at the shallow spots.</li>
+ </ul>
+ <p>The purple-red blend shows how often the shallows come. For each piece I look 2.5 km upstream and 2.5 km downstream on the same river and count what share of that 5 km is red. Up to 15% red, the colour stays as it is: an occasional shoal you can step over. From 15% to 60% red, the colour shifts step by step toward purple-red, and at 60% or more it is fully purple-red: shallows every few minutes. This is your rule of "a few shoals are fine, constant scraping is terrible" turned into a number.</p>
+ <p>A stretch is one named river from one break to the next. Its card gives kilometres in each colour and the <b>longest run</b> you could paddle, which allows a single red 250 m piece in the middle as a quick shoal or portage but stops at two red pieces in a row.</p>
+
+ <h3>7. Monthly odds</h3>
+ <p>For each piece I work out the flow needed for 6 in and for 1 ft at the shallow spots. Then for each month I count, over ${esc(D.meta.years)}, what share of days the model flow was at least that much. "70% in May" means 7 out of 10 May days in those years had enough water.</p>
+
+ <h3>8. How good is it?</h3>
+ ${v?`<p>At the ${v.n} gauges that match a river on the map, the model's flow (before gauge correction) was on the middle gauge ${v.med.toFixed(2)} times what the gauge read when this data was built, and ${Math.round(v.w2*100)}% of gauges were within a factor of 2. The worst misses are below lakes and reservoirs, where people control the outflow.</p>`:'<p>Checked against USGS gauges when the data was built.</p>'}
  <h3>What it gets wrong today</h3>
  <ul>
- <li>Depth is a typical riffle, not a measured one. Gravel bars, wood, beaver dams and weed beds aren't known yet.</li>
- <li>Below lakes and reservoirs (Owasco, Skaneateles, Cazenovia outlets) flows are controlled by people and the model can be far off.</li>
- <li>Flows refresh once a day when the site is hosted (latest run ${esc(D.meta.times[0])} UTC). Gauge readings load live when the page can reach USGS.</li>
+ <li>Depth is a typical riffle, not a measured one. Gravel bars, wood, beaver dams, weed beds and braided sections aren't known yet.</li>
+ <li>Below lakes and reservoirs (Owasco, Skaneateles, Cazenovia, Keuka and Conesus outlets, and below flood-control dams) flows are set by people and the model can be far off.</li>
+ <li>Width comes from a regional average. A creek that is unusually wide and flat will be shallower than shown; a narrow, channelized one deeper.</li>
+ <li>The elevation model shows the water surface, not the riverbed, so it sees slope well but not pools and bars directly.</li>
+ <li>Flows refresh once a day (latest model run ${esc(D.meta.times[0])} UTC). Gauge readings load live when the page can reach USGS.</li>
  <li>Ice isn't modelled. In winter, check for ice before you go.</li>
  </ul>
- <h3>How it gets better</h3>
- <p>Each trip report and GPX track is tied to the pieces you paddled and the flow that day. With enough of them the model can learn which creeks run shallower or deeper than it thinks, and when in the year.</p>
+
+ <h3>How it will learn from scouting</h3>
+ <p>The plan is to let real trips correct the maths. Every trip report or GPS track gets tied to the 250 m pieces it covered and to what the nearest USGS gauge read that day. Then:</p>
+ <ul>
+ <li><b>Per-river correction:</b> if people keep saying a creek was scrapy when the map said 1 ft, that creek's factor C gets nudged down until the map agrees with them. A few reports at different water levels are enough to fit it.</li>
+ <li><b>Gauge thresholds:</b> "too shallow at 300 cfs on the Lisle gauge, great at 600" turns into a simple rule for that stretch that anyone can check against the live gauge.</li>
+ <li><b>Seasons:</b> reports separate "always too shallow" from "fine in spring, weedy or dry by August".</li>
+ <li><b>Where to scout next:</b> stretches the map rates as probably good that nobody has reported on yet, so a trip there teaches the map the most.</li>
+ <li><b>Better inputs:</b> riffles found straight from the lidar point clouds, the national dam list, and portages and canoe routes from OpenStreetMap.</li>
+ </ul>
  <p class="mute">River data built ${esc(D.meta.built)}. Flows updated ${esc(D.meta.nowBuilt||D.meta.times[0])}.</p></div>`;
 }
 
@@ -863,12 +927,12 @@ function bbOf(a){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(let i=0;i<a.length;i+=2){
 
 async function main(){
  const [pc,nowj,meta,gj,lk,ob,lj,tw,rm,rt,ar,rel]=await Promise.all([
-  get('data/pieces.json',8.3e6),get('data/now.json',1.3e6),get('data/meta.json',800),get('data/gauges.json',1e4),get('data/lakes.json',3e5),get('data/obstacles.json',8e3),
+  get('data/pieces.json',1.4e7),get('data/now.json',1.3e6),get('data/meta.json',800),get('data/gauges.json',1e4),get('data/lakes.json',3e5),get('data/obstacles.json',8e3),
   get('data/launches_public.json',1.4e4),get('data/towns.json',1.7e5),get('data/roads_major.json',5.6e5),get('data/roads_tertiary.json',5.7e5),
   get('data/area.geojson',8e4),get('data/relief.webp',6.3e5,'blob')]);
  meta.times=nowj.times;meta.nowBuilt=nowj.built;D.meta=meta;Q=nowj.q;$('#built').textContent=new Date(meta.times[0].replace(' ','T')+'Z').toLocaleDateString([], {month:'short',day:'numeric'});
  // relief image
- const rb=[[41.85,-77.95],[43.75,-74.55]];
+ const rb=meta.relief||[[41.85,-77.95],[43.75,-74.55]];$('#nhu').textContent=(meta.hu8||[]).length;
  reliefLayer=L.imageOverlay(URL.createObjectURL(rel),rb,{pane:'relief',opacity:1,interactive:false});
  // pieces
  const C=pc.cols,ix=Object.fromEntries(C.map((c,i)=>[c,i]));N=pc.rows.length;
