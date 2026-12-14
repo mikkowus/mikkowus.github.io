@@ -324,7 +324,7 @@ function setBase(k,user){const b=BASES[k];if(!b||!b.layer)return;for(const n in 
 let heatTouched=false,heatBase=.85;
 function applyHeat(){const z=map.getZoom();heat.setOpacity(heatBase*(z<12?1:z<13?.85:z<14?.7:.55))}
 const probe=(u,ok,bad)=>{const im=new Image();im.onload=ok;im.onerror=bad||(()=>{});im.src=u};
-probe(BASES.aerial.thumb,()=>{BASES.aerial.layer=nys('Latest');BASES.cir.layer=nys('Latest_cir');BASES.aerial.ok=BASES.cir.ok=true;if(!userBase)setBase(HASH.b&&BASES[HASH.b]?.ok?HASH.b:'aerial');else buildBases()},()=>{$('#aerialnote').hidden=false;buildBases()});
+probe(BASES.aerial.thumb,()=>{BASES.aerial.layer=nys('Latest');BASES.cir.layer=nys('Latest_cir');BASES.aerial.ok=BASES.cir.ok=true;gate();if(!userBase)setBase(HASH.b&&BASES[HASH.b]?.ok?HASH.b:'aerial');else buildBases()},()=>{$('#aerialnote').hidden=false;buildBases()});
 probe(BASES.topo.thumb,()=>{BASES.topo.ok=true;if(HASH.b==='topo'&&!userBase)setBase('topo');buildBases()});
 probe(BASES.street.thumb,()=>{BASES.street.ok=true;if(HASH.b==='street'&&!userBase)setBase('street');buildBases()});
 
@@ -338,7 +338,7 @@ const ly={};let hl=null,pinM=null,meM=null;
 // For each zoom 17 square (about 300 m), the page loads the state's infrared and colour photos at 0.5 m a pixel,
 // keeps dark, strongly green-reflecting, textured pixels (evergreen needles in early spring), and marks the
 // brightest point of each crown. Results are kept per square and drawn by a canvas tile layer.
-const TR={cache:new Map(),queue:[],busy:0,MAX:4,off:false,warned:false,count:new Map()};
+const TR={done:new Map(),cache:new Map(),queue:[],busy:0,MAX:4,off:false,warned:false,count:new Map()};
 function trBlur(a,W,H,r){const o=new Float32Array(a.length),t=new Float32Array(a.length),c=(v,m)=>v<0?0:v>m?m:v;
  for(let y=0;y<H;y++){let s=0;for(let x=-r;x<=r;x++)s+=a[y*W+c(x,W-1)];for(let x=0;x<W;x++){t[y*W+x]=s/(2*r+1);s+=a[y*W+c(x+r+1,W-1)]-a[y*W+c(x-r,W-1)]}}
  for(let x=0;x<W;x++){let s=0;for(let y=-r;y<=r;y++)s+=t[c(y,H-1)*W+x];for(let y=0;y<H;y++){o[y*W+x]=s/(2*r+1);s+=t[c(y+r+1,H-1)*W+x]-t[c(y-r,H-1)*W+x]}}return o}
@@ -364,7 +364,10 @@ function trSquare(tx,ty){const k=tx+'/'+ty;if(TR.cache.has(k))return TR.cache.ge
    const px=trDetect(cir,nat,W,W,pad),o=[];
    for(let i=0;i<px.length;i+=2){const X=x0-ext+(px[i]+.5)*mpp,Y=y1+ext-(px[i+1]+.5)*mpp;
     if(L.CRS.EPSG3857.unproject(L.point(X,Y)).lat>42.003)o.push(X,Y)}
-   return Float64Array.from(o)},ok,bad}));
+   const f=Float64Array.from(o);TR.done.set(k,f);
+   // redraw tiles next to this square so trees on the shared edge are not cut in half
+   if(typeof trees!=='undefined')for(const key in trees._tiles){const tt=trees._tiles[key],cc=tt.coords,sh=cc.z-17;if(Math.abs((cc.x>>sh)-tx)<=1&&Math.abs((cc.y>>sh)-ty)<=1&&((cc.x>>sh)!==tx||(cc.y>>sh)!==ty)&&TR.done.has((cc.x>>sh)+'/'+(cc.y>>sh)))trDraw(tt.el,cc)}
+   return f},ok,bad}));
  p.catch(()=>TR.cache.delete(k));TR.cache.set(k,p);trPump();return p}
 function trPump(){while(TR.busy<TR.MAX&&TR.queue.length){
   // nearest to the middle of the screen first; drop squares that have scrolled away
@@ -376,13 +379,16 @@ function trPump(){while(TR.busy<TR.MAX&&TR.queue.length){
 function trWanted(k){if(!map.hasLayer(trees))return false;const [x,y]=k.split('/').map(Number),b=map.getPixelBounds(),s=map.getZoomScale(map.getZoom(),17)*256;
  return (x+1)*s>=b.min.x-512&&x*s<=b.max.x+512&&(y+1)*s>=b.min.y-512&&y*s<=b.max.y+512}
 function trStatus(){if(TR.off&&!TR.warned){TR.warned=true;toast('This browser could not read the aerial photo, so single trees are not shown.',4500)}}
+function trDraw(t,c){const d=t.width/256,sh=c.z-17,sx=c.x>>sh,sy=c.y>>sh,n=2**c.z,w=2*R/n,x0=-R+c.x*w,y1=R-c.y*w,sc=256*d/w,g=t.getContext('2d'),r=(c.z>=18?4.5:3.6)*d,S=256*d;
+ g.clearRect(0,0,S,S);g.lineWidth=1.4*d;g.strokeStyle='rgba(10,20,0,.85)';g.fillStyle='#c6ff3d';g.beginPath();
+ // this square's trees, plus any finished neighbour's trees that overlap the tile edge
+ for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const pts=TR.done.get((sx+dx)+'/'+(sy+dy));if(!pts)continue;
+  for(let i=0;i<pts.length;i+=2){const px=(pts[i]-x0)*sc,py=(y1-pts[i+1])*sc;if(px<-r||py<-r||px>S+r||py>S+r)continue;g.moveTo(px+r,py);g.arc(px,py,r,0,7)}}
+ g.fill();g.stroke()}
 const TreeL=L.GridLayer.extend({
  createTile(c,done){const t=document.createElement('canvas'),d=HD===512?2:1;t.width=t.height=256*d;
   if(TR.off||c.z<17){setTimeout(()=>done(null,t));return t}
-  const sh=c.z-17,sx=c.x>>sh,sy=c.y>>sh,n=2**c.z,w=2*R/n,x0=-R+c.x*w,y1=R-c.y*w,sc=256*d/w;
-  trSquare(sx,sy).then(pts=>{const g=t.getContext('2d'),r=(c.z>=18?4.5:3.6)*d;g.lineWidth=1.4*d;g.strokeStyle='rgba(10,20,0,.85)';g.fillStyle='#c6ff3d';
-   g.beginPath();for(let i=0;i<pts.length;i+=2){const px=(pts[i]-x0)*sc,py=(y1-pts[i+1])*sc;if(px<-r||py<-r||px>256*d+r||py>256*d+r)continue;g.moveTo(px+r,py);g.arc(px,py,r,0,7)}
-   g.fill();g.stroke();done(null,t)}).catch(()=>done(null,t));
+  const sh=c.z-17;trSquare(c.x>>sh,c.y>>sh).then(()=>{trDraw(t,c);done(null,t)}).catch(()=>done(null,t));
   return t}
 });
 const trees=new TreeL({pane:'trees',minZoom:16,maxZoom:18,minNativeZoom:17,maxNativeZoom:18,bounds:B,keepBuffer:1,updateWhenZooming:false});
