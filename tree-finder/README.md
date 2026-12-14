@@ -10,7 +10,7 @@ and parking. Served at /tree-finder/.
 - Background aerial photos load live from NYS ITS Geospatial Services orthoimagery.
 - Conifer detection: Sentinel-2 leaf-off imagery, Nov 8 to Dec 8, 2026, inside ESA WorldCover
   2021 tree cover.
-
+- `scripts/`: the scripts that build the data and tiles (see its README).
 - `lidar/`: parked experiments with airplane lidar (see its README).
 
 Rules vary by place. Check your local laws.
