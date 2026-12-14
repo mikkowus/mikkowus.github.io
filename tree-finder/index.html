@@ -140,6 +140,7 @@ input[type=range]{width:100%;accent-color:#00c9ae}
 .leaflet-tooltip:before{display:none}
 #toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:#e9f1ec;color:#0c1512;padding:8px 14px;border-radius:999px;font-weight:600;font-size:14px;z-index:2000;box-shadow:0 6px 20px rgba(0,0,0,.4);opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
 #toast.on{opacity:1}
+.trdot{display:inline-flex;align-items:center;justify-content:center}.trdot i{width:9px;height:9px;border-radius:50%;background:#c6ff3d;border:1.5px solid #0a1400}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 @media (max-width:760px){
  #side{inset:0;width:auto;display:block;pointer-events:none}
@@ -210,6 +211,7 @@ input[type=range]{width:100%;accent-color:#00c9ae}
     <div class="key" id="key"></div>
     <div class="key">
      <div><span class="s" style="border:0;height:0;border-top:2px dashed #fff;margin-top:9px"></span><span><b>Trail or forest road.</b> Shown from zoom 11.</span></div>
+     <div><span class="trdot" style="flex:none;width:20px"><i></i></span><span><b>Single evergreens.</b> Zoom in close and each likely evergreen tree in the state's leaf-off aerial photo gets a dot. A best guess from the photo, not a survey.</span></div>
      <div><span class="pk" style="flex:none;width:20px">P</span><span><b>Parking.</b> Nearby lots are grouped with a count. Tap a group or zoom in to see each one.</span></div>
     </div>
    </section>
@@ -274,7 +276,7 @@ L.control.zoom({position:'topright'}).addTo(map);
 L.control.scale({position:'bottomright',metric:false,maxWidth:110}).addTo(map);
 const blank='data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 const pane=(n,z,pe)=>{const p=map.createPane(n);p.style.zIndex=z;if(!pe)p.style.pointerEvents='none';return p};
-pane('sat',200);const nysPane=pane('nys',210);pane('shade',215);pane('heat',350);pane('roadP',380);pane('hl',440);const labPane=pane('lab',450);labPane.id='lab-pane';
+pane('sat',200);const nysPane=pane('nys',210);pane('shade',215);pane('heat',350);pane('trees',390);pane('roadP',380);pane('hl',440);const labPane=pane('lab',450);labPane.id='lab-pane';
 const roadR=L.canvas({pane:'roadP',padding:.4}),mainR=L.canvas({padding:.4,tolerance:matchMedia('(pointer:coarse)').matches?7:3}),hlR=L.svg({pane:'hl',padding:.4});
 // Tiles ship packed in bundle files (tp/{layer}-{z}-{x/k}-{y/k}.json, k=4 at z12+, 64 below), each a map of "x/y" to base64 WebP.
 const TP={};
@@ -320,15 +322,74 @@ function setBase(k,user){const b=BASES[k];if(!b||!b.layer)return;for(const n in 
 let heatTouched=false,heatBase=.85;
 function applyHeat(){const z=map.getZoom();heat.setOpacity(heatBase*(z<12?1:z<13?.85:z<14?.7:.55))}
 const probe=(u,ok,bad)=>{const im=new Image();im.onload=ok;im.onerror=bad||(()=>{});im.src=u};
-probe(BASES.aerial.thumb,()=>{BASES.aerial.layer=nys('Latest');BASES.cir.layer=nys('Latest_cir');BASES.aerial.ok=BASES.cir.ok=true;if(!userBase)setBase(HASH.b&&BASES[HASH.b]?.ok?HASH.b:'aerial');else buildBases()},()=>{$('#aerialnote').hidden=false;buildBases()});
+probe(BASES.aerial.thumb,()=>{BASES.aerial.layer=nys('Latest');BASES.cir.layer=nys('Latest_cir');BASES.aerial.ok=BASES.cir.ok=true;gate();if(!userBase)setBase(HASH.b&&BASES[HASH.b]?.ok?HASH.b:'aerial');else buildBases()},()=>{$('#aerialnote').hidden=false;buildBases()});
 probe(BASES.topo.thumb,()=>{BASES.topo.ok=true;if(HASH.b==='topo'&&!userBase)setBase('topo');buildBases()});
 probe(BASES.street.thumb,()=>{BASES.street.ok=true;if(HASH.b==='street'&&!userBase)setBase('street');buildBases()});
 
 /* ---------- state ---------- */
 const S={cat:'all',sort:'con',tab:'places',sel:null,origin:null,originName:''};
-const want={patches:true,heat:true,land:true,trails:true,parking:true,roads:true,shade:false,saved:true};
+const want={trees:true,patches:true,heat:true,land:true,trails:true,parking:true,roads:true,shade:false,saved:true};
 let LAND=[],LANDL=[],PT=[],PARK=[],TOWNS=[],TRS=[],IDX=[];
 const ly={};let hl=null,pinM=null,meM=null;
+
+/* ---------- single evergreens, picked out in the browser from the state's leaf-off photos ---------- */
+// For each zoom 17 square (about 300 m), the page loads the state's infrared and colour photos at 0.5 m a pixel,
+// keeps dark, strongly green-reflecting, textured pixels (evergreen needles in early spring), and marks the
+// brightest point of each crown. Results are kept per square and drawn by a canvas tile layer.
+const TR={done:new Map(),cache:new Map(),queue:[],busy:0,MAX:4,off:false,warned:false,count:new Map()};
+function trBlur(a,W,H,r){const o=new Float32Array(a.length),t=new Float32Array(a.length),c=(v,m)=>v<0?0:v>m?m:v;
+ for(let y=0;y<H;y++){let s=0;for(let x=-r;x<=r;x++)s+=a[y*W+c(x,W-1)];for(let x=0;x<W;x++){t[y*W+x]=s/(2*r+1);s+=a[y*W+c(x+r+1,W-1)]-a[y*W+c(x-r,W-1)]}}
+ for(let x=0;x<W;x++){let s=0;for(let y=-r;y<=r;y++)s+=t[c(y,H-1)*W+x];for(let y=0;y<H;y++){o[y*W+x]=s/(2*r+1);s+=t[c(y+r+1,H-1)*W+x]-t[c(y-r,H-1)*W+x]}}return o}
+function trDetect(cir,nat,W,H,pad){const n=W*H,f=new Float32Array(n),nir=new Float32Array(n),n2=new Float32Array(n),cl=v=>v<0?0:v>1?1:v;
+ for(let i=0;i<n;i++){const a=cir[4*i],r=cir[4*i+1],Y=(nat[4*i]+nat[4*i+1]+nat[4*i+2])/3;
+  f[i]=cl(((a-r)/(a+r+1)-.3)/.2)*cl((120-Y)/50+.5);nir[i]=a;n2[i]=a*a}
+ const a=trBlur(nir,W,H,3),b=trBlur(n2,W,H,3);for(let i=0;i<n;i++){const sd=Math.sqrt(Math.max(0,b[i]-a[i]*a[i]));f[i]*=cl((sd-5)/5)}
+ const m=trBlur(f,W,H,4),g=trBlur(nir,W,H,2),bg=trBlur(nir,W,H,8),R=4,pts=[];
+ for(let y=pad;y<H-pad;y++)for(let x=pad;x<W-pad;x++){const i=y*W+x,v=g[i];if(m[i]<.55||v-bg[i]<3)continue;let mx=true;
+  for(let dy=-R;dy<=R&&mx;dy++)for(let dx=-R;dx<=R;dx++){if(dx*dx+dy*dy>R*R||!(dx||dy))continue;const w=g[(y+dy)*W+x+dx];if(w>v||(w===v&&(dy<0||dy===0&&dx<0))){mx=false;break}}
+  if(mx)pts.push(x,y)}
+ return pts}
+const trImg=u=>new Promise((ok,bad)=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>ok(im);im.onerror=()=>bad(new Error('photo'));im.src=u});
+function trPix(im,W,H){const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0,W,H);return x.getImageData(0,0,W,H).data}
+// Detect one zoom 17 square; resolves to a Float64Array of x,y pairs in web mercator metres.
+function trSquare(tx,ty){const k=tx+'/'+ty;if(TR.cache.has(k))return TR.cache.get(k);
+ const w=2*R/131072,x0=-R+tx*w,y1=R-ty*w,lat=Math.atan(Math.sinh(Math.PI*(1-2*(ty+.5)/131072)))*180/Math.PI,
+  mpp=.5/Math.cos(lat*Math.PI/180),pad=16,W=Math.round(w/mpp)+2*pad,ext=pad*mpp,
+  p=new Promise((ok,bad)=>TR.queue.push({k,run:async()=>{
+   const u=s=>nysUrl(s,x0-ext,y1-w-ext,x0+w+ext,y1+ext,W);
+   const [ci,na]=await Promise.all([trImg(u('Latest_cir')),trImg(u('Latest'))]);
+   let cir,nat;try{cir=trPix(ci,W,W);nat=trPix(na,W,W)}catch(e){TR.off=true;throw e}
+   const px=trDetect(cir,nat,W,W,pad),o=[];
+   for(let i=0;i<px.length;i+=2){const X=x0-ext+(px[i]+.5)*mpp,Y=y1+ext-(px[i+1]+.5)*mpp;
+    if(L.CRS.EPSG3857.unproject(L.point(X,Y)).lat>42.003)o.push(X,Y)}
+   const f=Float64Array.from(o);TR.done.set(k,f);
+   // redraw tiles next to this square so trees on the shared edge are not cut in half
+   if(typeof trees!=='undefined')for(const key in trees._tiles){const tt=trees._tiles[key],cc=tt.coords,sh=cc.z-17;if(Math.abs((cc.x>>sh)-tx)<=1&&Math.abs((cc.y>>sh)-ty)<=1&&((cc.x>>sh)!==tx||(cc.y>>sh)!==ty)&&TR.done.has((cc.x>>sh)+'/'+(cc.y>>sh)))trDraw(tt.el,cc)}
+   return f},ok,bad}));
+ p.catch(()=>TR.cache.delete(k));TR.cache.set(k,p);trPump();return p}
+function trPump(){while(TR.busy<TR.MAX&&TR.queue.length){
+  // nearest to the middle of the screen first; drop squares that have scrolled away
+  const c=map.project(map.getCenter(),17).divideBy(256);let bi=0,bd=1e9;
+  for(let i=0;i<TR.queue.length;i++){const [x,y]=TR.queue[i].k.split('/').map(Number),d=(x+.5-c.x)**2+(y+.5-c.y)**2;if(d<bd){bd=d;bi=i}}
+  const j=TR.queue.splice(bi,1)[0];
+  if(!trWanted(j.k)){TR.cache.delete(j.k);j.bad(new Error('gone'));continue}
+  TR.busy++;j.run().then(j.ok,j.bad).finally(()=>{TR.busy--;trPump();trStatus()})}}
+function trWanted(k){if(!map.hasLayer(trees))return false;const [x,y]=k.split('/').map(Number),b=map.getPixelBounds(),s=map.getZoomScale(map.getZoom(),17)*256;
+ return (x+1)*s>=b.min.x-512&&x*s<=b.max.x+512&&(y+1)*s>=b.min.y-512&&y*s<=b.max.y+512}
+function trStatus(){if(TR.off&&!TR.warned){TR.warned=true;toast('This browser could not read the aerial photo, so single trees are not shown.',4500)}}
+function trDraw(t,c){const d=t.width/256,sh=c.z-17,sx=c.x>>sh,sy=c.y>>sh,n=2**c.z,w=2*R/n,x0=-R+c.x*w,y1=R-c.y*w,sc=256*d/w,g=t.getContext('2d'),r=(c.z>=18?4.5:3.6)*d,S=256*d;
+ g.clearRect(0,0,S,S);g.lineWidth=1.4*d;g.strokeStyle='rgba(10,20,0,.85)';g.fillStyle='#c6ff3d';g.beginPath();
+ // this square's trees, plus any finished neighbour's trees that overlap the tile edge
+ for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const pts=TR.done.get((sx+dx)+'/'+(sy+dy));if(!pts)continue;
+  for(let i=0;i<pts.length;i+=2){const px=(pts[i]-x0)*sc,py=(y1-pts[i+1])*sc;if(px<-r||py<-r||px>S+r||py>S+r)continue;g.moveTo(px+r,py);g.arc(px,py,r,0,7)}}
+ g.fill();g.stroke()}
+const TreeL=L.GridLayer.extend({
+ createTile(c,done){const t=document.createElement('canvas'),d=HD===512?2:1;t.width=t.height=256*d;
+  if(TR.off||c.z<17){setTimeout(()=>done(null,t));return t}
+  const sh=c.z-17;trSquare(c.x>>sh,c.y>>sh).then(()=>{trDraw(t,c);done(null,t)}).catch(()=>done(null,t));
+  return t}
+});
+const trees=new TreeL({pane:'trees',minZoom:16,maxZoom:18,minNativeZoom:17,maxNativeZoom:18,bounds:B,keepBuffer:1,updateWhenZooming:false});
 
 /* ---------- layout helpers ---------- */
 const SHEET={peek:128,half:0,full:0,cur:'peek',h:128};
@@ -386,6 +447,7 @@ function gate(){const z=map.getZoom(),w=want;
  if(w.roads&&!light()&&z>=12.5)need('roads_minor');show(ly.minor,w.roads&&!light()&&z>=12.5);
  if(w.trails&&z>=11)need('trails');show(ly.trails,w.trails&&z>=11);
  show(ly.parking,w.parking&&z>=11);cullPark();
+ show(trees,w.trees&&z>=16&&BASES.aerial.ok&&!TR.off);
  if(w.patches&&z>=12)need('patchpoly');
  const polys=!!ly.poly&&z>=12;
  show(ly.poly,w.patches&&polys);show(ly.dotsBig,w.patches&&!polys&&z>=10.5);show(ly.dotsSmall,w.patches&&!polys&&z>=11.5);
@@ -613,7 +675,7 @@ let listT;map.on('moveend',()=>{if(S.sort==='near'&&!S.origin&&!S.sel){clearTime
 /* ---------- map tab ---------- */
 function buildBases(){$('#bases').innerHTML=Object.entries(BASES).filter(([,b])=>b.ok).map(([k,b])=>`<button type="button" data-b="${k}" aria-pressed="${base===k}"><span class="th" style="${b.thumb?`background-image:url('${b.thumb}')`:'background:linear-gradient(135deg,#2c3a2c,#4d5a3e 40%,#22402f)'}"></span>${b.name}</button>`).join('')}
 $('#bases').onclick=e=>{const b=e.target.closest('button');if(b)setBase(b.dataset.b,true)};
-const TOG=[['patches','Likely conifer patches'],['heat','Conifer heat map'],['land','Public land and names'],['trails','Trails'],['parking','Parking'],['roads','Roads and towns'],['saved','Your saved spots'],['shade','Hill shading']];
+const TOG=[['trees','Single evergreen trees (zoom in close)'],['patches','Likely conifer patches'],['heat','Conifer heat map'],['land','Public land and names'],['trails','Trails'],['parking','Parking'],['roads','Roads and towns'],['saved','Your saved spots'],['shade','Hill shading']];
 $('#toggles').innerHTML=TOG.map(([k,t])=>`<label class="tog"><input type="checkbox" data-w="${k}"${want[k]?' checked':''}>${t}</label>`).join('');
 $('#toggles').onchange=e=>{const k=e.target.dataset.w;want[k]=e.target.checked;gate();drawLabels()};
 $('#heatop').oninput=e=>{heatTouched=true;heatBase=e.target.value/100;applyHeat()};
