@@ -1,0 +1,46 @@
+name: Paddle depth map flows
+
+# Once a day: pull the latest NOAA National Water Model run (now + 10-day forecast)
+# for the rivers on paddle-map/ and the latest USGS gauge readings, and commit
+# paddle-map/data/now.json, which the page reads. Public data only.
+
+on:
+  schedule:
+    - cron: "40 11 * * *"   # about 6:40 AM Eastern
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: paddle-map-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy h5py h5netcdf
+      - name: Build now.json
+        run: WEB_DIR=paddle-map python3 paddle-map/pipeline/refresh.py
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add paddle-map/data/now.json
+          if git diff --cached --quiet; then
+            echo "No changes."
+            exit 0
+          fi
+          git commit -m "Update paddle map flows"
+          # the Canada readings job also pushes often, so rebase and retry
+          for i in 1 2 3 4; do
+            git pull --rebase origin main && git push && exit 0
+            sleep $((i*10))
+          done
+          exit 1

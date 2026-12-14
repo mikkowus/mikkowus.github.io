@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Paddle depth map</title>
+<meta name="claude:search" content="A research map of rivers, creeks, lakes and canals in central New York, coloured by whether each stretch is deep enough to paddle a canoe now and over the next ten days. Click a river for its estimated shallow-spot depth, monthly odds, gauge readings and launch spots. Dark map in the style of a river-level or flood map.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:ital,wght@0,400;0,500;0,600;0,700;1,500&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{color-scheme:dark;--bg:#0c1512;--panel:rgba(13,22,19,.96);--panel2:#16231e;--line:rgba(255,255,255,.09);--tx:#e9f1ec;--mute:#9db1a6;--acc:#00f5d4;--sel:#ffd166;
+--deep:#2ee59d;--ok:#c6e94a;--scrape:#ff9f1c;--shal:#ff3b5c;--purp:#b0358f;--high:#7fd7ff;--canal:#4aa3ff;--lake:#1f5f78;--sheet:0px;--r:14px}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:15px/1.4 Barlow,system-ui,sans-serif;overflow:hidden;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:#7fe7d3}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#map{position:fixed;inset:0;background:#0f1916}
+.leaflet-container{font:inherit;background:#0f1916}
+#side{position:fixed;left:12px;top:12px;bottom:12px;width:392px;display:flex;flex-direction:column;gap:8px;z-index:1000;pointer-events:none}
+#side>*{pointer-events:auto}
+#top{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 8px 30px rgba(0,0,0,.35);padding:12px 12px 10px;position:relative}
+.brand{display:flex;gap:10px;align-items:center;margin-bottom:10px}
+.logo{width:30px;height:30px;flex:none}
+h1{margin:0;font:700 22px/1.05 'Barlow Condensed',sans-serif}
+.sub{font-size:13px;color:var(--mute)}
+.search{display:flex;align-items:center;gap:6px;background:#1a2823;border:1px solid var(--line);border-radius:10px;padding:0 8px;height:42px}
+#q{flex:1;background:none;border:0;outline:0;height:100%;font-size:16px}
+#sugg{display:none;position:absolute;left:0;right:0;top:calc(100% + 6px);background:var(--panel);border:1px solid var(--line);border-radius:12px;max-height:60vh;overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.5);z-index:5}
+#sugg button{display:flex;gap:10px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 12px;align-items:center}
+#sugg button:hover,#sugg button:focus{background:#1d2c27}
+#sugg .ic{width:26px;height:26px;border-radius:7px;flex:none;display:grid;place-items:center;font:700 12px 'Barlow Condensed';color:#0c1512}
+#sugg .sb{font-size:13px;color:var(--mute)}
+#time{margin-top:10px}
+#time .lab{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--mute)}
+#time b{color:var(--tx);font:700 17px 'Barlow Condensed'}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+#panel{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 8px 30px rgba(0,0,0,.35);overflow:hidden}
+#panel.closed{flex:none}#panel.closed .body{display:none}
+.grab{display:none}
+.tabs{display:flex;gap:2px;padding:8px 8px 0;border-bottom:1px solid var(--line);flex:none}
+.tabs button{background:none;border:0;padding:8px 10px 10px;font-weight:600;color:var(--mute);border-bottom:2px solid transparent;margin-bottom:-1px;min-height:40px}
+.tabs button[aria-selected=true]{color:var(--tx);border-color:var(--acc)}
+.tabs .collapse{margin-left:auto;font-size:18px}
+.body{flex:1;overflow:auto;overscroll-behavior:contain;padding:12px 14px 18px}
+.body h2{font:700 22px/1.12 'Barlow Condensed';margin:2px 0 4px}
+.body h3{font:700 13px Barlow;color:var(--mute);margin:16px 0 6px}
+.mute{color:var(--mute);font-size:13.5px}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.stats div{background:#1a2823;border-radius:10px;padding:8px 10px;border-left:4px solid var(--c,#555)}
+.stats b{display:block;font:700 24px/1.1 'Barlow Condensed'}.stats span{font-size:12.5px;color:var(--mute)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:#22312b;border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:8px 12px;font-weight:600;font-size:14px;text-decoration:none;color:var(--tx);min-height:42px}
+.btn.pri{background:var(--acc);color:#04201b;border-color:var(--acc)}
+.btn[aria-pressed=true]{background:#3a3214;border-color:var(--sel);color:var(--sel)}
+.btn:hover{filter:brightness(1.12)}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.key div{display:flex;gap:9px;align-items:center;margin:6px 0;font-size:14px}
+.sw{width:30px;height:6px;border-radius:3px;flex:none}
+.back{background:none;border:0;color:#7fe7d3;padding:2px 0 8px;font-weight:600;min-height:36px}
+.kick{font-size:13px;font-weight:600;color:var(--mute)}
+.big{font:700 40px/1 'Barlow Condensed';margin:6px 0 2px}
+.strip{height:14px;border-radius:7px;margin:8px 0 4px;border:1px solid rgba(255,255,255,.1)}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin:10px 0;font-size:14px}
+.facts span{display:block;font-size:12px;color:var(--mute)}
+.months{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;align-items:end;height:70px;margin-top:6px}
+.months div{position:relative;height:100%;display:flex;flex-direction:column;justify-content:flex-end}
+.months i{display:block;background:var(--deep);border-radius:2px 2px 0 0}
+.months i.b{background:var(--scrape);position:absolute;bottom:0;left:0;right:0;opacity:.85}
+.mlab{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;font-size:11px;color:var(--mute);text-align:center;margin-top:2px}
+.list button.it{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 2px}
+.list button.it:hover{background:#18251f}
+.it .n{font-weight:600;display:flex;justify-content:space-between;gap:8px}
+.it .n em{font-style:normal;color:var(--acc);font-variant-numeric:tabular-nums}
+.it .t{font-size:13px;color:var(--mute)}
+.it .strip{height:8px;margin:5px 0 2px}
+label.ck{display:flex;gap:8px;align-items:center;font-size:14px;margin:6px 0;min-height:32px}
+label.ck input{width:18px;height:18px;accent-color:var(--acc)}
+select,input[type=text],input[type=date],input[type=number],textarea{background:#1a2823;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:16px;width:100%}
+.form{display:grid;gap:8px;margin:8px 0;background:#141f1b;border:1px solid var(--line);border-radius:12px;padding:10px}
+.form label{font-size:13px;color:var(--mute);display:grid;gap:3px}
+.rep{border-left:3px solid var(--c,#666);padding:4px 0 4px 10px;margin:8px 0;font-size:14px}
+.rep .t{font-size:12.5px;color:var(--mute)}
+.notes p,.notes li{font-size:14px;color:#cad8d0}.notes ul{padding-left:18px;margin:4px 0}
+.warn{background:#2a1e12;border:1px solid #6b4a1f;border-radius:10px;padding:8px 10px;font-size:13.5px;color:#f3d9b5;margin:8px 0}
+.spark{width:100%;height:96px;display:block}
+.leaflet-control-zoom a{width:40px!important;height:40px!important;line-height:38px!important;background:var(--panel)!important;color:var(--tx)!important;border-color:var(--line)!important}
+.leaflet-control-scale-line{background:rgba(12,21,18,.7);color:#e9f1ec;border-color:#e9f1ec;font-size:11px}
+.leaflet-control-attribution{background:rgba(12,21,18,.75)!important;color:#b9c9c0!important;font-size:10.5px}
+.leaflet-control-attribution a{color:#b9c9c0}
+.leaflet-tooltip{background:var(--panel);color:var(--tx);border:1px solid var(--line);font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.leaflet-tooltip:before{display:none}
+#load{position:fixed;inset:0;display:grid;place-items:center;z-index:3000;background:rgba(12,21,18,.85);font-size:15px}
+#load div{width:min(320px,80vw)}
+#load i{display:block;height:6px;border-radius:3px;background:var(--acc);width:0;transition:width .2s}
+#load p{margin:0 0 8px}
+#toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:#e9f1ec;color:#0c1512;padding:8px 14px;border-radius:999px;font-weight:600;font-size:14px;z-index:2000;box-shadow:0 6px 20px rgba(0,0,0,.4);opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
+@media (min-width:761px){.leaflet-left{left:416px}}
+@media (max-width:760px){
+ #side{inset:0;width:auto;display:block;pointer-events:none}
+ #top{position:fixed;left:0;right:0;top:0;border-radius:0 0 16px 16px;padding:calc(env(safe-area-inset-top) + 6px) 10px 6px;border-width:0 0 1px}
+ .brand{margin-bottom:6px}.brand h1{font-size:18px}.logo{width:22px;height:22px}.brand .sub{display:none}
+ #time{margin-top:4px}
+ #panel{position:fixed;left:0;right:0;bottom:0;height:var(--sheet);background:#0d1613;border-radius:18px 18px 0 0;border-width:1px 0 0;transition:height .28s cubic-bezier(.2,.8,.2,1);box-shadow:0 -6px 30px rgba(0,0,0,.45)}
+ #panel.drag{transition:none}
+ #panel.closed .body{display:block}
+ .grab{display:block;padding:8px 0 2px;touch-action:none;cursor:grab}.grab span{display:block;width:40px;height:5px;border-radius:3px;background:rgba(255,255,255,.3);margin:0 auto}
+ .tabs{touch-action:none;padding-top:2px}.tabs .collapse{display:none}
+ .body{padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+ .leaflet-control-zoom{display:none}
+ .leaflet-top{top:var(--toph,120px)}
+ #toast{top:auto;bottom:calc(var(--sheet) + 14px)}
+}
+@media (prefers-reduced-motion:reduce){#panel,#load i{transition:none}}
+</style>
+</head>
+<body>
+<div id="map" role="application" aria-label="River depth map"></div>
+<div id="side">
+ <div id="top">
+  <div class="brand">
+   <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 20c5-6 9-6 13 0s8 6 13 0" fill="none" stroke="#00f5d4" stroke-width="3" stroke-linecap="round"/><path d="M6 12c4 3 16 3 20 0l-2 4c-4 2-12 2-16 0z" fill="#ffd166"/></svg>
+   <div><h1>Paddle depth map</h1><div class="sub">Central New York · 6 watersheds · model run <span id="built"></span></div></div>
+  </div>
+  <div class="search"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="#9db1a6" stroke-width="2"/><path d="M15 15l6 6" stroke="#9db1a6" stroke-width="2" stroke-linecap="round"/></svg>
+   <input id="q" type="search" placeholder="River, lake, launch or town" autocomplete="off" aria-label="Search"></div>
+  <div id="sugg" role="listbox"></div>
+  <div id="time"><div class="lab"><span>Showing</span><b id="tlab">Now</b></div>
+   <input id="t" type="range" min="0" max="0" step="1" value="0" aria-label="Forecast time"></div>
+ </div>
+ <div id="panel">
+  <div class="grab" id="grab"><span></span></div>
+  <div class="tabs" role="tablist">
+   <button role="tab" id="tab-now" aria-selected="true">Now</button>
+   <button role="tab" id="tab-str" aria-selected="false">Stretches</button>
+   <button role="tab" id="tab-mine" aria-selected="false">Mine</button>
+   <button role="tab" id="tab-how" aria-selected="false">How it works</button>
+   <button class="collapse" id="collapse" aria-label="Hide panel">–</button>
+  </div>
+  <div class="body" id="body"></div>
+ </div>
+</div>
+<div id="load"><div><p id="lmsg">Loading river data</p><i id="lbar"></i></div></div>
+<div id="toast" role="status"></div>
+<input type="file" id="fpins" accept=".csv,text/csv" hidden>
+<input type="file" id="fgpx" accept=".gpx,application/gpx+xml" multiple hidden>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+// ---------- small helpers
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const toast=m=>{const t=$('#toast');t.textContent=m;t.style.opacity=1;clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.opacity=0,2600)};
+const store={get(k,d){try{const v=localStorage.getItem('ww.'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('ww.'+k,JSON.stringify(v));return true}catch(e){toast('This browser would not save that');return false}}};
+const CFS=35.3147;
+const fmtIn=cm=>{if(cm==null||!isFinite(cm))return '–';const i=cm/2.54;return i<24?Math.round(i)+' in':(i/12).toFixed(i<120?1:0)+' ft'};
+const fmtQ=cms=>cms==null||!isFinite(cms)?'–':(cms*CFS<10?(cms*CFS).toFixed(1):Math.round(cms*CFS).toLocaleString())+' cfs';
+const km=m=>m<10?m.toFixed(1):Math.round(m);
+const MON=['J','F','M','A','M','J','J','A','S','O','N','D'];
+const MONL=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const gmaps=(la,lo)=>`https://www.google.com/maps/search/?api=1&query=${la.toFixed(5)},${lo.toFixed(5)}`;
+const strava=(la,lo,z)=>`https://www.strava.com/maps/global-heatmap?sport=WaterSports&style=dark&gColor=blue&gOpacity=100#${Math.max(12,z|0)}/${la.toFixed(5)}/${lo.toFixed(5)}`;
+const usgs=s=>`https://waterdata.usgs.gov/monitoring-location/${encodeURIComponent(s)}/`;
+
+// projection to zoom-0 world pixels
+const wx=lo=>(lo+180)/360*256;
+const wy=la=>{const s=Math.sin(la*Math.PI/180);return (0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*256};
+
+// ---------- settings
+const S=Object.assign({minD:15,goodD:60,gauge:true,showRoads:true,showLaunch:true,showPins:true,showGauges:true,small:true,blend:true,base:'relief',nysYear:'Latest',riverOp:1},store.get('settings',{}));
+const saveS=()=>store.set('settings',S);
+
+// ---------- data loading with progress
+let loaded=0,total=0;
+async function get(url,size,type='json'){
+ const r=await fetch(url);if(!r.ok)throw new Error(url+' '+r.status);
+ total+=size;const rd=r.body&&r.body.getReader?r.body.getReader():null;
+ if(!rd){loaded+=size;return type==='json'?r.json():r.blob()}
+ const parts=[];let got=0;
+ for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;loaded+=value.length;prog()}
+ const b=new Blob(parts);return type==='json'?JSON.parse(await b.text()):b;
+}
+function prog(){const p=total?clamp(loaded/total,0,1):0;$('#lbar').style.width=(p*100).toFixed(0)+'%';$('#lmsg').textContent=`Loading river data · ${(loaded/1e6).toFixed(1)} MB`}
+
+// ---------- state
+let D={},P=[],N=0;           // pieces
+let XY,OFF,BB;               // world coords, offsets, bboxes
+let depth,cls,blendA,colIdx; // per piece at current step
+let step=0,steps=[];
+let gfac=[];                 // per gauge factor
+let Q=[];                    // flow per flowline per time step (m3/s), from now.json
+let sel=null;                // selected stretch {ids}
+let lakes=[],roads={},towns=[],obst=[],launches=[],gauges=[];
+const pins=store.get('pins',[]);
+const reports=store.get('reports',[]);
+const marks=store.get('marks',{});       // stretchKey -> {paddle:1,scout:1}
+const tracks=store.get('tracks',[]);     // {id,name,date,c:[[la,lo]...],km}
+
+// ---------- map
+const map=L.map('map',{zoomControl:true,preferCanvas:true,minZoom:7,maxZoom:16,zoomSnap:.5,wheelPxPerZoomLevel:90,attributionControl:true});
+map.attributionControl.setPrefix(false);
+map.attributionControl.addAttribution('USGS 3DEP, NHDPlus HR · NOAA National Water Model · NYS DEC, State Parks · Overture Maps');
+L.control.scale({imperial:true,metric:true,position:'bottomright'}).addTo(map);
+map.createPane('relief').style.zIndex=200;
+map.createPane('water').style.zIndex=420;
+map.createPane('pts').style.zIndex=610;
+map.setView([42.75,-76.1],9);
+
+// ---------- base maps: own relief image, or picture tiles (these need a hosted page; the private preview blocks them)
+let reliefLayer=null;
+const NYS_YEARS=['2025','2024','2023','2022','2021','2020','2018','2017','2016','2015','2014','2013','2012','2011','2010','2009','2008','2007','2006','2005','2004','2003','2002','2001','2000'];
+const NYS=L.TileLayer.extend({getTileUrl(c){const ts=this.getTileSize(),nw=c.scaleBy(ts),se=nw.add(ts),cr=map.options.crs;
+ const a=cr.project(map.unproject(nw,c.z)),b=cr.project(map.unproject(se,c.z));
+ return `https://orthos.its.ny.gov/arcgis/rest/services/wms/${this.options.svc}/MapServer/export?bbox=${a.x},${b.y},${b.x},${a.y}&bboxSR=3857&imageSR=3857&size=256,256&format=jpg&transparent=false&f=image`}});
+const BASES={
+ relief:{l:'Relief'},
+ sat:{l:'Satellite',mk:()=>L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri, Maxar, Earthstar Geographics'})},
+ nys:{l:'NY aerial photos',mk:()=>new NYS('',{maxZoom:20,svc:S.nysYear,attribution:'NYS ITS orthoimagery'})},
+ topo:{l:'Topo',mk:()=>L.tileLayer('https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,attribution:'USGS The National Map'})},
+ osm:{l:'Streets',mk:()=>L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'})}};
+const baseBroken={};let baseLayer=null;
+function setBase(k,first){if(!BASES[k])k='relief';
+ if(baseLayer){baseLayer.remove();baseLayer=null}
+ S.base=k;saveS();
+ if(k==='relief'){reliefLayer&&reliefLayer.addTo(map)}
+ else{reliefLayer&&reliefLayer.remove();
+  const lay=BASES[k].mk();let ok=0,bad=0;
+  lay.on('tileload',()=>{ok++});
+  lay.on('tileerror',()=>{bad++;if(bad>=4&&!ok&&!baseBroken[k]){baseBroken[k]=true;toast(BASES[k].l+" pictures can't load on this page. They work on the hosted site.");setBase('relief');if(!detail&&tab==='now')render()}});
+  baseLayer=lay.addTo(map);
+  if(!first&&(k==='topo'||k==='osm')&&S.showRoads){S.showRoads=false;saveS()}}
+ redraw&&redraw()}
+function setRiverOp(){map.getPane('water').style.opacity=S.riverOp}
+
+// ---------- canvas layer (lakes, roads, rivers, labels)
+const Can=L.Layer.extend({
+ onAdd(m){this._c=L.DomUtil.create('canvas','');this._c.style.position='absolute';m.getPane('water').appendChild(this._c);
+  m.on('moveend zoomend resize viewreset',this.reset,this);m.on('zoomstart',()=>{this._c.style.opacity=0},this);this.reset()},
+ reset(){const m=map,s=m.getSize(),r=window.devicePixelRatio||1,c=this._c;c.width=s.x*r;c.height=s.y*r;c.style.width=s.x+'px';c.style.height=s.y+'px';
+  L.DomUtil.setPosition(c,m.containerPointToLayerPoint([0,0]));c.style.opacity=1;draw(c.getContext('2d'),r)}
+});
+const can=new Can();
+
+function view(){const z=map.getZoom(),sc=Math.pow(2,z),tl=map.project(map.containerPointToLatLng([0,0]),z),s=map.getSize();
+ return {z,sc,ox:tl.x,oy:tl.y,x0:tl.x/sc,y0:tl.y/sc,x1:(tl.x+s.x)/sc,y1:(tl.y+s.y)/sc}}
+
+const PAL=[]; // [class][blend] -> color
+const BASE=['#ff3b5c','#ff9f1c','#c6e94a','#2ee59d','#6f7d77','#4aa3ff'];
+const PURP=[176,53,143];
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+for(let c=0;c<6;c++){PAL[c]=[];for(let b=0;b<5;b++){const a=c===4||c===5?0:b/4*(c===0?0.55:0.8);const h=hex(BASE[c]);PAL[c][b]=`rgb(${h.map((v,i)=>Math.round(v*(1-a)+PURP[i]*a)).join(',')})`}}
+
+function draw(ctx,r){
+ if(!N)return;const v=view(),z=v.z;ctx.setTransform(r,0,0,r,0,0);ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
+ const X=x=>x*v.sc-v.ox,Y=y=>y*v.sc-v.oy, pad=8/v.sc;
+ const inView=(a,b,c,d)=>!(c<v.x0-pad||a>v.x1+pad||d<v.y0-pad||b>v.y1+pad);
+ // lakes
+ ctx.fillStyle=S.base==='relief'?'rgba(56,150,190,.42)':'rgba(56,150,190,.12)';ctx.strokeStyle='rgba(120,210,240,.55)';ctx.lineWidth=z<10?0.6:1;
+ ctx.beginPath();
+ for(const k of lakes){if(!inView(k.bb[0],k.bb[1],k.bb[2],k.bb[3]))continue;if(z<9&&k.area<0.3)continue;
+  for(const ring of k.r){for(let i=0;i<ring.length;i+=2){const x=X(ring[i]),y=Y(ring[i+1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.closePath()}}
+ ctx.fill('evenodd');ctx.stroke();
+ // roads
+ if(S.showRoads){
+  const lv=[[0,'rgba(235,240,236,.55)',z<9?1.2:z<12?1.8:2.6],[1,'rgba(220,226,222,.42)',z<9?.7:z<12?1.2:1.9],[2,'rgba(210,216,212,.32)',z<11?.6:1.2],[3,'rgba(200,206,202,.25)',.8]];
+  for(const [l,col,w] of lv){const set=l<2?roads.major:l===2?roads.tertiary:roads.minor;if(!set)continue;
+   if(l===2&&z<10)continue;if(l===3&&z<12.5)continue;
+   ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();
+   for(const rd of set){if(rd.lv!==l||!inView(rd.bb[0],rd.bb[1],rd.bb[2],rd.bb[3]))continue;const a=rd.c;for(let i=0;i<a.length;i+=2){const x=X(a[i]),y=Y(a[i+1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}}
+   ctx.stroke()}
+ }
+ // area outline
+ if(D.area){ctx.setLineDash([6,5]);ctx.strokeStyle='rgba(0,245,212,.45)';ctx.lineWidth=1.4;ctx.beginPath();for(const ring of D.area){for(let i=0;i<ring.length;i+=2){const x=X(ring[i]),y=Y(ring[i+1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}}ctx.stroke();ctx.setLineDash([])}
+ // rivers: choose visible
+ const minDA=z<8.5?150:z<9.5?40:z<10.5?15:0;
+ const vis=[];for(let i=0;i<N;i++){if(P[i].da<minDA||(!S.small&&P[i].da<25))continue;if(inView(BB[i*4],BB[i*4+1],BB[i*4+2],BB[i*4+3]))vis.push(i)}
+ const wz=z<9?0.55:z<10?0.75:z<11?1:z<12.5?1.3:1.7;
+ const wid=i=>clamp(0.7+Math.log10(P[i].da)*0.85,0.8,4.2)*wz;
+ const path=(i)=>{const o=OFF[i],e=OFF[i+1];for(let j=o;j<e;j+=2){const x=X(XY[j]),y=Y(XY[j+1]);j===o?ctx.moveTo(x,y):ctx.lineTo(x,y)}};
+ ctx.lineCap='round';ctx.lineJoin='round';
+ // dark casing for contrast
+ ctx.strokeStyle='rgba(5,10,8,.75)';
+ const byW=new Map();for(const i of vis){const w=Math.round(wid(i)*2)/2;(byW.get(w)||byW.set(w,[]).get(w)).push(i)}
+ for(const [w,ids] of byW){ctx.lineWidth=w+1.6;ctx.beginPath();for(const i of ids)path(i);ctx.stroke()}
+ // high water glow
+ const hi=vis.filter(i=>hiAt(i,steps[step]));
+ if(hi.length){ctx.strokeStyle='rgba(127,215,255,.8)';for(const [w,ids] of byW){const s2=ids.filter(i=>hiAt(i,steps[step]));if(!s2.length)continue;ctx.lineWidth=w+4.5;ctx.beginPath();for(const i of s2)path(i);ctx.stroke()}}
+ // selection
+ if(sel){ctx.strokeStyle='#fff';ctx.lineWidth=(z<10?5:7);ctx.beginPath();for(const i of sel.ids)path(i);ctx.stroke()}
+ // colored lines bucketed by color + width
+ const B=new Map();for(const i of vis){const k=colIdx[i]*100+Math.round(wid(i)*2);(B.get(k)||B.set(k,[]).get(k)).push(i)}
+ for(const [k,ids] of B){const ci=Math.floor(k/100);ctx.strokeStyle=PAL[Math.floor(ci/5)][ci%5];ctx.lineWidth=(k%100)/2;ctx.beginPath();for(const i of ids)path(i);ctx.stroke()}
+ // tracks
+ for(const t of tracks){if(!t.show)continue;ctx.strokeStyle='#ffd166';ctx.lineWidth=2.5;ctx.setLineDash([2,4]);ctx.beginPath();t.c.forEach((p,j)=>{const x=X(wx(p[1])),y=Y(wy(p[0]));j?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();ctx.setLineDash([])}
+ // obstacles
+ if(z>=9.5){for(const o of obst){const x=X(o.x),y=Y(o.y);if(x<-10||y<-10||x>ctx.canvas.width/r+10||y>ctx.canvas.height/r+10)continue;
+  ctx.save();ctx.translate(x,y);if(o.t===487){ctx.fillStyle='#fff';ctx.strokeStyle='#000';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(-6,-4);ctx.lineTo(6,-4);ctx.lineTo(0,5);ctx.closePath();ctx.fill();ctx.stroke()}
+  else{ctx.fillStyle='#fff';ctx.strokeStyle='#000';ctx.lineWidth=1.2;ctx.beginPath();ctx.rect(-6,-2.5,12,5);ctx.fill();ctx.stroke()}ctx.restore()}}
+ // labels: towns then lake names
+ const placed=[];const fits=(x,y,w,h)=>{for(const p of placed)if(x<p[0]+p[2]&&x+w>p[0]&&y<p[1]+p[3]&&y+h>p[1])return false;placed.push([x,y,w,h]);return true};
+ ctx.textAlign='left';ctx.textBaseline='middle';
+ const TR={city:[7,'700 15px Barlow'],town:[8.5,'600 13.5px Barlow'],village:[10,'600 12.5px Barlow'],hamlet:[12,'500 12px Barlow']};
+ for(const t of towns){const rule=TR[t.c];if(!rule||z<rule[0])continue;const x=X(t.x),y=Y(t.y);if(x<-50||y<-20||x>ctx.canvas.width/r||y>ctx.canvas.height/r)continue;
+  ctx.font=rule[1];const w=ctx.measureText(t.n).width;if(!fits(x-w/2-2,y-9,w+4,18))continue;
+  ctx.lineWidth=3.2;ctx.strokeStyle='rgba(4,12,9,.9)';ctx.strokeText(t.n,x-w/2,y);ctx.fillStyle=t.c==='hamlet'?'#c9d4ce':'#fff';ctx.fillText(t.n,x-w/2,y)}
+ if(z>=10){ctx.font='italic 500 12.5px Barlow';for(const k of lakes){if(!k.n||k.area<(z<11?1:0.08))continue;const x=X(k.cx),y=Y(k.cy);const w=ctx.measureText(k.n).width;if(x<0||y<0||x>ctx.canvas.width/r||y>ctx.canvas.height/r)continue;if(!fits(x-w/2,y-8,w,16))continue;
+  ctx.lineWidth=3;ctx.strokeStyle='rgba(4,12,9,.85)';ctx.strokeText(k.n,x-w/2,y);ctx.fillStyle='#bfe9f7';ctx.fillText(k.n,x-w/2,y)}}
+}
+const redraw=()=>can._c&&can.reset();
+
+// ---------- model per step
+// flow at a piece (gauge-corrected when that's on), depth at its shallow spots (cm), above bankfull
+const gf=i=>{const p=P[i];return S.gauge&&p.gauge>=0&&gfac[p.gauge]?gfac[p.gauge]:1};
+const qAt=(i,t)=>{const r=Q[P[i].fi];const v=r?r[t]:null;return v==null?null:v*gf(i)};
+const dOfQ=(i,q)=>P[i].kc*Math.pow(Math.max(q,0),D.meta.expo)*100;
+const dAt=(i,t)=>{const p=P[i];if(p.canal)return 999;const q=qAt(i,t);return q==null?NaN:dOfQ(i,q)};
+const hiAt=(i,t)=>{const q=qAt(i,t);return q!=null&&P[i].qbf>0&&q>P[i].qbf};
+function applyStep(){
+ const t=steps[step];
+ for(let i=0;i<N;i++){const p=P[i];
+  if(p.canal){depth[i]=999;cls[i]=5;continue}
+  const d=dAt(i,t);
+  if(!isFinite(d)){depth[i]=NaN;cls[i]=4;continue}
+  depth[i]=d;cls[i]=d<S.minD?0:d<30?1:d<S.goodD?2:3}
+ // stretch blending: share of too-shallow length within ±2.5 km along the same river path
+ for(const ids of D.lpIdx){let a=0,b=0,bad=0,tot=0;
+  for(let j=0;j<ids.length;j++){const pj=P[ids[j]].pos;
+   while(b<ids.length&&P[ids[b]].pos<=pj+2.5){const q=ids[b];tot+=1;if(cls[q]===0)bad+=1;b++}
+   while(P[ids[a]].pos<pj-2.5){const q=ids[a];tot-=1;if(cls[q]===0)bad-=1;a++}
+   const f=tot?bad/tot:0;blendA[ids[j]]=S.blend?clamp(Math.round((f-0.15)/0.45*4),0,4):0}}
+ for(let i=0;i<N;i++)colIdx[i]=cls[i]*5+(cls[i]>=4?0:blendA[i]);
+ const tt=D.meta.times[t];const d=new Date(tt.replace(' ','T')+'Z');
+ $('#tlab').textContent=(step===0?'Now · ':'Forecast · ')+d.toLocaleString([], {weekday:'short',month:'short',day:'numeric',hour:'numeric'});
+}
+
+// ---------- stretches: same river path and same name, split at gaps > 0.6 km
+function buildStretches(){
+ const out=[];
+ for(const ids of D.lpIdx){let cur=null;
+  for(const i of ids){const p=P[i];
+   if(!cur||p.name!==cur.name||p.pos-P[cur.ids[cur.ids.length-1]].pos>0.6){cur={name:p.name,ids:[],lp:p.lp};out.push(cur)}
+   cur.ids.push(i)}}
+ out.forEach((s,k)=>{s.k=k;s.key=s.lp+'|'+(s.name||'');s.len=s.ids.length*0.25;for(const i of s.ids)P[i].st=k;
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const i of s.ids){x0=Math.min(x0,BB[i*4]);y0=Math.min(y0,BB[i*4+1]);x1=Math.max(x1,BB[i*4+2]);y1=Math.max(y1,BB[i*4+3])}s.bb=[x0,y0,x1,y1];
+  s.da=P[s.ids[s.ids.length-1]].da});
+ D.stretches=out;
+ // obstacles onto stretches
+ for(const o of obst){const h=hit(o.x,o.y,90);if(h!=null){o.piece=h;o.st=P[h].st}}
+}
+function stretchStats(s){
+ let good=0,scrape=0,bad=0,nod=0,spots=0,run=0,best=0,bestShoals=0,shoals=0,dams=0;
+ const ids=s.ids;
+ for(let j=0;j<ids.length;j++){const c=cls[ids[j]];
+  if(c===4)nod++;else if(c===0)bad++;else if(c===1)scrape++;else good++;
+  if(c===0){if(j===0||cls[ids[j-1]]!==0)spots++;
+   const iso=(j>0&&cls[ids[j-1]]!==0)&&(j<ids.length-1&&cls[ids[j+1]]!==0);
+   if(iso&&run>0){shoals++;run+=0.25}else{run=0;shoals=0}}
+  else{run+=0.25}
+  if(run>best){best=run;bestShoals=shoals}}
+ for(const o of obst)if(o.st===s.k)dams++;
+ const n=ids.length||1;
+ return {good:good*0.25,scrape:scrape*0.25,bad:bad*0.25,nod:nod*0.25,spots,best,bestShoals,dams,pct:Math.round((good+scrape)/n*100)};
+}
+function stripCss(ids,bins=60){
+ const n=ids.length,k=Math.min(bins,n),stops=[];
+ for(let b=0;b<k;b++){const a=Math.floor(b*n/k),e=Math.max(a+1,Math.floor((b+1)*n/k));let worst=9,cnt=[0,0,0,0,0,0];
+  for(let j=a;j<e;j++)cnt[cls[ids[j]]]++;let c=cnt.indexOf(Math.max(...cnt));if(cnt[0]>0&&cnt[0]>=cnt[c]*0.5)c=0;
+  const col=PAL[c][c>=4?0:blendA[ids[a]]];stops.push(`${col} ${(b/k*100).toFixed(1)}% ${((b+1)/k*100).toFixed(1)}%`)}
+ return `linear-gradient(90deg,${stops.join(',')})`;
+}
+
+// ---------- hit testing
+function hit(x,y,tolPx){const z=map.getZoom(),sc=Math.pow(2,z),tol=tolPx/sc;let best=null,bd=tol*tol;
+ const minDA=z<8.5?150:z<9.5?40:z<10.5?15:0;
+ for(let i=0;i<N;i++){if(P[i].da<minDA)continue;if(x<BB[i*4]-tol||x>BB[i*4+2]+tol||y<BB[i*4+1]-tol||y>BB[i*4+3]+tol)continue;
+  for(let j=OFF[i];j<OFF[i+1]-2;j+=2){const ax=XY[j],ay=XY[j+1],bx=XY[j+2],by=XY[j+3];const dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy;let t=L2?((x-ax)*dx+(y-ay)*dy)/L2:0;t=clamp(t,0,1);const ex=ax+t*dx-x,ey=ay+t*dy-y,d=ex*ex+ey*ey;if(d<bd){bd=d;best=i}}}
+ return best}
+function inRing(x,y,r){let c=false;for(let i=0,j=r.length-2;i<r.length;j=i,i+=2){const xi=r[i],yi=r[i+1],xj=r[j],yj=r[j+1];if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))c=!c}return c}
+function lakeAt(x,y){for(const k of lakes){if(x<k.bb[0]||x>k.bb[2]||y<k.bb[1]||y>k.bb[3])continue;let inside=false;for(const r of k.r)if(inRing(x,y,r))inside=!inside;if(inside)return k}return null}
+const nearestPiece=(la,lo,px)=>hit(wx(lo),wy(la),px);
+
+// ---------- markers
+const ptsR=L.canvas({pane:'pts',padding:.3});
+const gLaunch=L.layerGroup(),gPins=L.layerGroup(),gGauge=L.layerGroup(),gReports=L.layerGroup();
+function addMarkers(){
+ gLaunch.clearLayers();
+ for(const l of launches){L.circleMarker([l.la,l.lo],{renderer:ptsR,radius:5.5,color:'#04201b',weight:1.5,fillColor:'#00f5d4',fillOpacity:1}).bindTooltip(esc(l.n)).on('click',()=>openLaunch(l)).addTo(gLaunch)}
+ gGauge.clearLayers();
+ gauges.forEach((g,gi)=>{const f=gfac[gi];const col=!f?'#9aa6a0':f>1.25?'#4aa3ff':f<0.8?'#ff9f1c':'#e9f1ec';
+  L.circleMarker([g.lat,g.lon],{renderer:ptsR,radius:6,color:'#000',weight:1.5,fillColor:col,fillOpacity:1}).bindTooltip('Gauge · '+esc(title(g.name))).on('click',()=>openGauge(gi)).addTo(gGauge)});
+ drawPins();drawReports();
+}
+function drawPins(){gPins.clearLayers();pins.forEach((p,i)=>{L.circleMarker([p.la,p.lo],{renderer:ptsR,radius:5,color:'#1a1200',weight:1.5,fillColor:'#ffd166',fillOpacity:1}).bindTooltip(esc(p.n||'Dropped pin')).on('click',()=>openPin(i)).addTo(gPins)})}
+function drawReports(){gReports.clearLayers();for(const r of reports){L.circleMarker([r.la,r.lo],{renderer:ptsR,radius:7,color:'#fff',weight:2,fillColor:RATE[r.rate]?.c||'#999',fillOpacity:1}).bindTooltip('Your report · '+esc(r.date)).on('click',()=>{const k=r.piece!=null&&P[r.piece]?P[r.piece].st:null;if(k!=null)openStretch(k,r.piece)}).addTo(gReports)}}
+function syncLayers(){[[gLaunch,S.showLaunch],[gPins,S.showPins],[gGauge,S.showGauges],[gReports,true]].forEach(([g,on])=>on?g.addTo(map):g.remove())}
+const title=s=>String(s||'').toLowerCase().replace(/\b(\w)/g,c=>c.toUpperCase()).replace(/\bNy\b/,'NY').replace(/\bAbv\b/,'above').replace(/\bBl\b/,'below').replace(/\bNr\b/,'near');
+
+// ---------- panel
+let tab='now',detail=null;
+const body=$('#body');
+function setTab(t){tab=t;detail=null;document.querySelectorAll('.tabs [role=tab]').forEach(b=>b.setAttribute('aria-selected',b.id==='tab-'+t));render()}
+function render(){
+ if(detail){body.innerHTML=detail();bind();return}
+ body.innerHTML=({now:renderNow,str:renderStr,mine:renderMine,how:renderHow})[tab]();bind();
+}
+function totals(inViewOnly){const v=view();let g=0,s=0,b=0,h=0,c=0;
+ for(let i=0;i<N;i++){if(inViewOnly){if(BB[i*4+2]<v.x0||BB[i*4]>v.x1||BB[i*4+3]<v.y0||BB[i*4+1]>v.y1)continue}
+  const k=cls[i];if(k===3||k===2)g++;else if(k===1)s++;else if(k===0)b++;else if(k===5)c++;if(hiAt(i,steps[step]))h++}
+ return {g:g*.25,s:s*.25,b:b*.25,h:h*.25,c:c*.25}}
+function renderNow(){
+ const t=totals(true);
+ return `<h2>${t.g>t.b?'Plenty of water in view':'Most small streams in view are too shallow'}</h2>
+ <div class="mute">Estimated depth at the shallow spots (riffles), for your boat. Click any river for its stretch.</div>
+ <div class="stats">
+  <div style="--c:var(--deep)"><b>${km(t.g)} km</b><span>1 ft or more</span></div>
+  <div style="--c:var(--scrape)"><b>${km(t.s)} km</b><span>${Math.round(S.minD/2.54)} in to 1 ft, scrapy</span></div>
+  <div style="--c:var(--shal)"><b>${km(t.b)} km</b><span>under ${Math.round(S.minD/2.54)} in</span></div>
+  <div style="--c:var(--high)"><b>${km(t.h)} km</b><span>above bankfull, pushy</span></div>
+ </div>
+ <h3>Colours</h3>
+ <div class="key">
+  <div><span class="sw" style="background:var(--deep)"></span>${Math.round(S.goodD/2.54)} in or more at the shallow spots</div>
+  <div><span class="sw" style="background:var(--ok)"></span>1 ft to ${Math.round(S.goodD/2.54)} in</div>
+  <div><span class="sw" style="background:var(--scrape)"></span>${Math.round(S.minD/2.54)} in to 1 ft, you'll scrape</div>
+  <div><span class="sw" style="background:var(--shal)"></span>under ${Math.round(S.minD/2.54)} in, walk it</div>
+  <div><span class="sw" style="background:linear-gradient(90deg,var(--deep),#b0358f)"></span>purple tint: lots of shallow spots nearby</div>
+  <div><span class="sw" style="background:var(--deep);box-shadow:0 0 0 3px var(--high)"></span>blue glow: above bankfull flow</div>
+  <div><span class="sw" style="background:var(--canal)"></span>canal or lake-fed channel, always deep</div>
+  <div><svg width="30" height="12" aria-hidden="true"><rect x="9" y="3.5" width="12" height="5" fill="#fff" stroke="#000"/></svg>dam &nbsp;<svg width="16" height="12" aria-hidden="true"><path d="M2 2h12L8 11z" fill="#fff" stroke="#000"/></svg>waterfall</div>
+  <div><svg width="30" height="14" aria-hidden="true"><circle cx="15" cy="7" r="5" fill="#00f5d4" stroke="#04201b" stroke-width="1.5"/></svg>public launch &nbsp;<svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="#ffd166" stroke="#1a1200" stroke-width="1.5"/></svg>your pin</div>
+ </div>
+ <h3>Map</h3>
+ <div class="btns" role="group" aria-label="Background map">${Object.entries(BASES).map(([k,b])=>`<button class="btn" data-base="${k}" aria-pressed="${S.base===k}" ${baseBroken[k]?'disabled title="Not available on this page"':''}>${b.l}</button>`).join('')}</div>
+ ${S.base==='nys'?`<div class="form"><label>Photo year<select id="nysyear">${['Latest',...NYS_YEARS].map(y=>`<option ${S.nysYear===y?'selected':''}>${y}</option>`).join('')}</select></label></div><div class="mute">New York flies part of the state each spring, so a year may not cover every area. Most flights are in April or May, before the leaves are out.</div>`:''}
+ ${Object.keys(baseBroken).length?'<div class="mute">Picture maps need the hosted site. This preview page can only show the relief map.</div>':''}
+ <div class="form"><label>River colour strength<input type="range" id="rop" min="0.15" max="1" step="0.05" value="${S.riverOp}"></label></div>
+ <h3>Your boat</h3>
+ <div class="form">
+  <label>Too shallow below (inches)<input type="number" id="smin" min="2" max="24" step="1" value="${Math.round(S.minD/2.54)}"></label>
+  <label>Nice from (inches)<input type="number" id="sgood" min="8" max="60" step="1" value="${Math.round(S.goodD/2.54)}"></label>
+ </div>
+ <h3>Show</h3>
+ <label class="ck"><input type="checkbox" id="cgauge" ${S.gauge?'checked':''}>Correct the model with today's gauge readings</label>
+ <label class="ck"><input type="checkbox" id="cblend" ${S.blend?'checked':''}>Purple tint where shallow spots cluster</label>
+ <label class="ck"><input type="checkbox" id="csmall" ${S.small?'checked':''}>Small creeks (under 25 km² drainage)</label>
+ <label class="ck"><input type="checkbox" id="claunch" ${S.showLaunch?'checked':''}>Public launches (${launches.length})</label>
+ <label class="ck"><input type="checkbox" id="cpins" ${S.showPins?'checked':''}>My pins (${pins.length})</label>
+ <label class="ck"><input type="checkbox" id="cgauges" ${S.showGauges?'checked':''}>USGS gauges (${gauges.length})</label>
+ <label class="ck"><input type="checkbox" id="croads" ${S.showRoads?'checked':''}>Roads and towns</label>`;
+}
+let strInView=store.get('strInView',true),strSort=store.get('strSort','run');
+function renderStr(){
+ const v=view();let list=D.stretches.filter(s=>s.name&&s.len>=2);
+ if(strInView)list=list.filter(s=>!(s.bb[2]<v.x0||s.bb[0]>v.x1||s.bb[3]<v.y0||s.bb[1]>v.y1));
+ const st=new Map(list.map(s=>[s,stretchStats(s)]));
+ const score=s=>{const a=st.get(s),m=marks[s.key]||{};return (strSort==='run'?a.best:strSort==='pct'?a.pct+a.best/100:s.len)+(m.paddle?1000:0)};
+ list.sort((a,b)=>score(b)-score(a));
+ const top=list.slice(0,60);
+ return `<h2>Best stretches ${strInView?'in view':'in the area'}</h2>
+ <div class="mute">Ranked by the longest run you can paddle without walking, allowing short single shoals. Rivers you marked as paddled come first.</div>
+ <label class="ck"><input type="checkbox" id="sinview" ${strInView?'checked':''}>Only what's in view</label>
+ <label class="kick" for="ssort">Sort by</label>
+ <select id="ssort"><option value="run" ${strSort==='run'?'selected':''}>Longest paddleable run</option><option value="pct" ${strSort==='pct'?'selected':''}>Share at 6 in or more</option><option value="len" ${strSort==='len'?'selected':''}>Length</option></select>
+ <div class="list">${top.map(s=>{const a=st.get(s),m=marks[s.key]||{};return `<button class="it" data-st="${s.k}">
+  <div class="n"><span>${esc(s.name)}${m.paddle?' · paddled':''}${m.scout?' · to scout':''}</span><em>${km(a.best)} km run</em></div>
+  <div class="strip" style="background:${stripCss(s.ids)}"></div>
+  <div class="t">${km(s.len)} km long · ${a.pct}% at ${Math.round(S.minD/2.54)} in+ · ${a.spots} shallow spot${a.spots===1?'':'s'}${a.dams?` · ${a.dams} dam${a.dams>1?'s':''}`:''}</div></button>`}).join('')||'<p class="mute">No named stretches in view. Zoom out or untick "Only what\'s in view".</p>'}</div>`;
+}
+function renderMine(){
+ const scout=D.stretches.filter(s=>(marks[s.key]||{}).scout),pad=D.stretches.filter(s=>(marks[s.key]||{}).paddle);
+ const seenKeys=new Set();const dedupe=a=>a.filter(s=>!seenKeys.has(s.key)&&seenKeys.add(s.key));
+ return `<h2>Your spots, trips and notes</h2>
+ <div class="warn">Everything here stays in this browser on this device. None of it is uploaded or published.</div>
+ <h3>My pins · ${pins.length}</h3>
+ <div class="mute">Load the CSV you exported from Google Maps (Name, Latitude, Longitude columns).</div>
+ <div class="btns"><button class="btn pri" id="bpins">Load pins CSV</button>${pins.length?'<button class="btn" id="bpinsx">Remove pins</button>':''}</div>
+ ${pins.length?`<div class="mute">${pins.filter(p=>p.la>41.8&&p.la<43.8&&p.lo>-78&&p.lo<-74.5).length} of them are inside the mapped area so far.</div>`:''}
+ <h3>Garmin tracks · ${tracks.length}</h3>
+ <div class="mute">Load GPX files (your fenix-vault app exports them). Each track is matched to the rivers it followed.</div>
+ <div class="btns"><button class="btn pri" id="bgpx">Load GPX</button></div>
+ <div class="list">${tracks.map((t,i)=>`<button class="it" data-tr="${i}"><div class="n"><span>${esc(t.name)}</span><em>${km(t.km)} km</em></div><div class="t">${esc(t.date||'')} · ${t.onRiver!=null?km(t.onRiver)+' km on mapped rivers':''}</div></button>`).join('')}</div>
+ <h3>Trip reports · ${reports.length}</h3>
+ <div class="list">${reports.slice().reverse().map(r=>`<button class="it" data-rep="${r.id}"><div class="n"><span>${esc(r.where||'Report')}</span><em style="color:${RATE[r.rate]?.c}">${esc(RATE[r.rate]?.l||'')}</em></div><div class="t">${esc(r.date)}${r.felt?` · felt like ${esc(r.felt)} in`:''}${r.note?' · '+esc(r.note):''}</div></button>`).join('')||'<p class="mute">Click a river and use "Log a trip report" after a paddle.</p>'}</div>
+ <h3>To scout · ${scout.length}</h3>
+ <div class="list">${dedupe(scout).map(s=>`<button class="it" data-st="${s.k}"><div class="n"><span>${esc(s.name||'Unnamed stream')}</span><em>${km(s.len)} km</em></div></button>`).join('')||'<p class="mute">Mark a stretch "to scout" from its card.</p>'}</div>
+ <h3>Back up or move to another device</h3>
+ <div class="btns"><button class="btn" id="bcopy">Copy my data</button><button class="btn" id="bpaste">Paste data</button></div>
+ <div id="pastebox"></div>`;
+}
+function renderHow(){
+ return `<div class="notes"><h2>How the depth is worked out</h2>
+ <p>This is a first version for six watersheds around Cortland, Ithaca, Syracuse and Oneida Lake. It estimates depth from flow, slope and river size. It has not yet learned from your trips.</p>
+ <ul>
+ <li><b>Rivers:</b> USGS high-resolution river network (NHDPlus HR), streams draining 8 km² or more, cut into 250 m pieces.</li>
+ <li><b>Slope:</b> USGS 10 m elevation, read every 20 m along each river.</li>
+ <li><b>Flow now and for 10 days:</b> NOAA National Water Model, run of ${esc(D.meta.times[0])} UTC, scaled to each piece's long-term average flow.</li>
+ <li><b>Monthly odds:</b> the same model's daily flows for ${esc(D.meta.years)}.</li>
+ <li><b>Depth:</b> Manning's equation with a width that grows with drainage area. Steeper pieces than the river around them are treated as riffles and get a shallower "shallow-spot depth".</li>
+ <li><b>Gauges:</b> where a USGS gauge sits on the same river, the model is scaled to what the gauge reads now (${gauges.filter(g=>g.qobs!=null).length} gauges with a reading).</li>
+ <li><b>Old aerial photos:</b> New York flies the whole state every few years, mostly in April and May before the leaves come out. A stretch card can list the photo flights over that spot and what the river gauge read in that month, so you can tell whether the rocks you see were at low or high water.</li>
+ </ul>
+ <h3>What it gets wrong today</h3>
+ <ul>
+ <li>Depth is a typical riffle, not a measured one. Gravel bars, wood, beaver dams and weed beds aren't known yet.</li>
+ <li>Below lakes and reservoirs (Owasco, Skaneateles, Cazenovia outlets) flows are controlled by people and the model can be far off.</li>
+ <li>Flows refresh once a day when the site is hosted (latest run ${esc(D.meta.times[0])} UTC). Gauge readings load live when the page can reach USGS.</li>
+ <li>Ice isn't modelled. In winter, check for ice before you go.</li>
+ </ul>
+ <h3>How it gets better</h3>
+ <p>Each trip report and GPX track is tied to the pieces you paddled and the flow that day. With enough of them the model can learn which creeks run shallower or deeper than it thinks, and when in the year.</p>
+ <p class="mute">River data built ${esc(D.meta.built)}. Flows updated ${esc(D.meta.nowBuilt||D.meta.times[0])}.</p></div>`;
+}
+
+// ---------- detail cards
+const RATE={great:{l:'Great',c:'#2ee59d'},fine:{l:'Fine, a few scrapes',c:'#c6e94a'},shallow:{l:'Too shallow',c:'#ff3b5c'},high:{l:'Too high or pushy',c:'#7fd7ff'},blocked:{l:'Blocked (wood, dam)',c:'#ff9f1c'}};
+function sparkSvg(i){
+ const p=P[i],w=360,h=96,pad=18,vals=steps.map(t=>{const d=dAt(i,t);return isFinite(d)?d:0});
+ const mx=Math.max(S.goodD*1.15,...vals)*1.05,X=k=>pad+k*(w-2*pad)/(vals.length-1),Y=d=>h-14-(d/mx)*(h-24);
+ const line=vals.map((d,k)=>(k?'L':'M')+X(k).toFixed(1)+' '+Y(d).toFixed(1)).join(' ');
+ const days=[];let last='';steps.forEach((t,k)=>{const dd=new Date(D.meta.times[t].replace(' ','T')+'Z').toLocaleDateString([], {weekday:'short'});if(dd!==last&&k%2===0){days.push(`<text x="${X(k)}" y="${h-1}" font-size="11" fill="#9db1a6" text-anchor="middle">${dd}</text>`);last=dd}});
+ return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Forecast depth for 10 days">
+ <rect x="${pad}" y="${Y(S.minD)}" width="${w-2*pad}" height="${h-14-Y(S.minD)}" fill="rgba(255,59,92,.13)"/>
+ <line x1="${pad}" x2="${w-pad}" y1="${Y(S.minD)}" y2="${Y(S.minD)}" stroke="#ff3b5c" stroke-dasharray="3 3"/>
+ <line x1="${pad}" x2="${w-pad}" y1="${Y(S.goodD)}" y2="${Y(S.goodD)}" stroke="#2ee59d" stroke-dasharray="3 3"/>
+ <path d="${line}" fill="none" stroke="#e9f1ec" stroke-width="2.2"/>
+ <circle cx="${X(step)}" cy="${Y(vals[step])}" r="4.5" fill="#00f5d4"/>${days.join('')}</svg>`;
+}
+// ---------- aerial photo flights over a spot, with the river level in that month
+const PH={};
+const MONTHS=['january','february','march','april','may','june','july','august','september','october','november','december'];
+function monthsOf(t){const s=String(t||'').toLowerCase(),y=(s.match(/(19|20)\d\d/g)||[]).pop();const ms=MONTHS.map((m,i)=>s.includes(m)?i:-1).filter(i=>i>=0);
+ return y&&ms.length?[+y,Math.min(...ms),Math.max(...ms)]:null}
+function photoHtml(i){const ph=PH[i],p=P[i],g=p.gauge>=0?gauges[p.gauge]:null;
+ if(!ph)return `<div class="mute">See when New York's aerial photos were taken here and how high the river was then${g?' at the '+esc(title(g.name))+' gauge':''}.</div><div class="btns"><button class="btn" id="bphotos">Find photo dates</button></div>`;
+ if(ph.st==='load')return '<div class="mute">Looking up photo flights…</div>';
+ if(ph.st==='err')return `<div class="mute">The photo or gauge lookup didn't answer. This works on the hosted site.</div><div class="btns"><button class="btn" id="bphotos">Try again</button></div>`;
+ if(!ph.rows.length)return '<div class="mute">No New York photo flights cover this spot.</div>';
+ const ratio=g&&g.qmodel>0&&p.qnow>0?p.qnow/g.qmodel:null;
+ return `<div class="list">${ph.rows.map(r=>{let lvl='';
+  if(r.g){const dd=ratio?dOfQ(i,r.g.med*ratio):null;lvl=`gauge ran ${fmtQ(r.g.min)} to ${fmtQ(r.g.max)} that month (middle ${fmtQ(r.g.med)})${dd!=null?`, so about <b>${fmtIn(dd)}</b> at the shallow spots here (now ${fmtIn(depth[i])})`:''}`}
+  else if(g&&r.months)lvl='no gauge record for that month';
+  return `<div class="it" style="display:flex;gap:8px;align-items:center"><div style="flex:1"><div class="n"><span>${esc(r.date)}</span><em>${esc(r.res||'')}</em></div><div class="t">${lvl||esc(r.film||'')}</div></div>${r.svc?`<button class="btn" data-photo="${r.svc}">View</button>`:''}</div>`}).join('')}</div>
+ ${g?'':'<div class="mute">No gauge on this river, so the photo flights are listed without river levels.</div>'}`}
+async function fetchPhotos(i){const p=P[i],g=p.gauge>=0?gauges[p.gauge]:null;PH[i]={st:'load'};showPhotos(i);
+ try{const u=`https://orthos.its.ny.gov/arcgis/rest/services/vector/st_all_orthos/MapServer/1/query?geometry=${p.lo.toFixed(5)},${p.la.toFixed(5)}&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=DATE,Year,RESOLUTION,FILM_TYPE&returnGeometry=false&f=json`;
+  const j=await (await fetch(u)).json();
+  const rows=(j.features||[]).map(f=>f.attributes).map(a=>({date:a.DATE,year:+a.Year,res:a.RESOLUTION,film:a.FILM_TYPE,svc:NYS_YEARS.includes(String(a.Year))?String(a.Year):null,months:monthsOf(a.DATE)})).sort((a,b)=>b.year-a.year);
+  if(g)await Promise.all(rows.filter(r=>r.months&&r.year>=1990).map(async r=>{const [y,m0,m1]=r.months,pad=n=>String(n).padStart(2,'0');
+   const end=new Date(Date.UTC(y,m1+1,0)).getUTCDate();
+   try{const d=await (await fetch(`https://waterservices.usgs.gov/nwis/dv/?format=json&parameterCd=00060&sites=${g.site}&startDT=${y}-${pad(m0+1)}-01&endDT=${y}-${pad(m1+1)}-${end}`)).json();
+    const v=(d.value.timeSeries[0]?.values[0]?.value||[]).map(x=>+x.value).filter(x=>x>=0).sort((a,b)=>a-b);
+    if(v.length)r.g={min:v[0]/CFS,max:v[v.length-1]/CFS,med:v[Math.floor(v.length/2)]/CFS}}catch(e){}}));
+  PH[i]={st:'ok',rows}}catch(e){PH[i]={st:'err'}}
+ showPhotos(i)}
+function showPhotos(i){const el=document.getElementById('photos');if(el&&detail&&detail.piece===i){el.innerHTML=photoHtml(i);bind()}}
+function openStretch(k,piece){
+ const s=D.stretches[k];sel=s;redraw();
+ if(piece==null)piece=s.ids[Math.floor(s.ids.length/2)];
+ const p=P[piece],a=stretchStats(s),m=marks[s.key]||{};
+ const g=p.gauge>=0?gauges[p.gauge]:null;
+ const la=p.la,lo=p.lo;
+ const myReps=reports.filter(r=>r.key===s.key);
+ let gaugeLine='';
+ if(g&&g.qmodel>0&&p.qnow>0){const ratio=p.qnow/g.qmodel;const need=p.qthr[0]/ratio,need2=p.qthr[1]/ratio;
+  gaugeLine=`<p>Here, about ${Math.round(S.minD/2.54)} in at the shallow spots needs roughly <b>${fmtQ(need)}</b> at the <a href="${usgs(g.site)}" target="_blank" rel="noopener">${esc(title(g.name))}</a> gauge, and 1 ft needs about <b>${fmtQ(need2)}</b>. ${g.qobs!=null?`It read ${fmtQ(g.qobs)}${g.tobs?' on '+new Date(g.tobs).toLocaleString([], {weekday:'short',hour:'numeric',minute:'2-digit'}):''}.`:''}</p>`}
+ const d=depth[piece];
+ detail=()=>`<button class="back" id="bback">‹ Back</button>
+ <div class="kick">${p.canal?'Canal or lake-fed channel':'River stretch'} · ${km(s.len)} km · drains ${Math.round(s.da).toLocaleString()} km²</div>
+ <h2>${esc(s.name||'Unnamed stream')}</h2>
+ <div class="strip" style="background:${stripCss(s.ids)}"></div>
+ <div class="mute">Colour along the stretch, upstream on the left.</div>
+ <div class="facts">
+  <div><span>Longest run without walking</span><b>${km(a.best)} km</b>${a.bestShoals?` with ${a.bestShoals} short shoal${a.bestShoals>1?'s':''}`:''}</div>
+  <div><span>Shallow spots</span><b>${a.spots}</b> (under ${Math.round(S.minD/2.54)} in)</div>
+  <div><span>At ${Math.round(S.minD/2.54)} in or more</span><b>${a.pct}%</b> of its length</div>
+  <div><span>Dams and falls mapped</span><b>${a.dams}</b></div>
+ </div>
+ <h3>Where you clicked</h3>
+ <div class="big" style="color:${PAL[cls[piece]][0]}">${p.canal?'Deep':fmtIn(d)}</div>
+ <div class="mute">${p.canal?'Treated as always deep enough.':'Estimated depth at the shallow spots · flow about '+fmtQ(p.qnow*(S.gauge&&g&&gfac[p.gauge]?gfac[p.gauge]:1))+' · river slope about '+p.seff.toFixed(1)+' m/km'}${hiAt(piece,steps[step])?' · <b style="color:var(--high)">above bankfull</b>':''}</div>
+ ${p.canal?'':`<h3>Next 10 days</h3>${sparkSvg(piece)}
+ <h3>Share of days deep enough, by month (${esc(D.meta.years)})</h3>
+ <div class="months">${p.p6.map((v,mn)=>`<div title="${MONL[mn]}: ${v}% of days at 6 in+, ${p.p12[mn]}% at 1 ft+"><i style="height:${v}%;background:var(--scrape)"></i><i class="b" style="height:${p.p12[mn]}%;background:var(--deep);opacity:1"></i></div>`).join('')}</div>
+ <div class="mlab">${MON.map(x=>`<span>${x}</span>`).join('')}</div>
+ <div class="mute">Orange: 6 in or more. Green: 1 ft or more. Model years, not your trips.</div>
+ ${gaugeLine}
+ <h3>Aerial photos of this spot</h3><div id="photos">${photoHtml(piece)}</div>`}
+ <div class="btns">
+  <a class="btn" href="${strava(la,lo,map.getZoom()+1)}" target="_blank" rel="noopener">Strava heatmap here</a>
+  <a class="btn" href="${gmaps(la,lo)}" target="_blank" rel="noopener">Google Maps</a>
+ </div>
+ <div class="btns">
+  <button class="btn" id="mpad" aria-pressed="${!!m.paddle}">People paddle here</button>
+  <button class="btn" id="mscout" aria-pressed="${!!m.scout}">To scout</button>
+ </div>
+ <h3>Your reports here · ${myReps.length}</h3>
+ ${myReps.map(r=>`<div class="rep" style="--c:${RATE[r.rate]?.c}"><b>${esc(RATE[r.rate]?.l)}</b>${r.felt?` · felt like ${esc(r.felt)} in`:''}<div class="t">${esc(r.date)} · model said ${fmtIn(r.model)} that day</div>${r.note?esc(r.note):''}</div>`).join('')}
+ <form class="form" id="frep"><b>Log a trip report</b>
+  <label>Date<input type="date" id="rdate" value="${today()}" max="${today()}"></label>
+  <label>How was it<select id="rrate">${Object.entries(RATE).map(([k,v])=>`<option value="${k}">${v.l}</option>`).join('')}</select></label>
+  <label>Shallowest depth you felt, inches (optional)<input type="number" id="rfelt" min="0" max="120"></label>
+  <label>Notes<textarea id="rnote" rows="2" placeholder="Strainers, launch notes, where it got scrapy"></textarea></label>
+  <button class="btn pri" type="submit">Save report</button></form>`;
+ render();
+ detail.piece=piece;detail.k=k;
+ $('#mpad').onclick=()=>{const m=marks[s.key]||(marks[s.key]={});m.paddle=!m.paddle;store.set('marks',marks);openStretch(k,piece)};
+ $('#mscout').onclick=()=>{const m=marks[s.key]||(marks[s.key]={});m.scout=!m.scout;store.set('marks',marks);openStretch(k,piece)};
+ $('#frep').onsubmit=e=>{e.preventDefault();
+  const r={id:Date.now().toString(36),date:$('#rdate').value||today(),rate:$('#rrate').value,felt:$('#rfelt').value||'',note:$('#rnote').value.trim(),
+   la:+p.la.toFixed(5),lo:+p.lo.toFixed(5),piece,fid:p.fid,pos:p.pos,key:s.key,where:s.name||'Unnamed stream',model:Math.round(d),modelRun:D.meta.times[0],saved:new Date().toISOString()};
+  reports.push(r);if(store.set('reports',reports))toast('Report saved in this browser');drawReports();openStretch(k,piece)};
+ openSheet();
+}
+function nearInfo(la,lo){const i=nearestPiece(la,lo,40);if(i==null)return '';const s=D.stretches[P[i].st];
+ return `<h3>Nearest river</h3><button class="it" data-st="${s.k}" data-pc="${i}" style="display:block;width:100%;text-align:left;background:none;border:0;padding:6px 0"><div class="n"><span>${esc(s.name||'Unnamed stream')}</span><em style="color:${PAL[cls[i]][0]}">${P[i].canal?'Deep':fmtIn(depth[i])}</em></div><div class="strip" style="background:${stripCss(s.ids)}"></div></button>`}
+function openLaunch(l){sel=null;redraw();
+ detail=()=>`<button class="back" id="bback">‹ Back</button><div class="kick">${esc(l.src)} launch</div><h2>${esc(l.n)}</h2>
+ <div class="mute">${esc(l.w)}${l.a?' · '+esc(l.a):''}</div>${nearInfo(l.la,l.lo)}
+ <div class="btns"><a class="btn" href="${gmaps(l.la,l.lo)}" target="_blank" rel="noopener">Google Maps</a><a class="btn" href="${strava(l.la,l.lo,14)}" target="_blank" rel="noopener">Strava heatmap here</a></div>`;
+ render();openSheet()}
+function openPin(i){const p=pins[i];sel=null;redraw();
+ detail=()=>`<button class="back" id="bback">‹ Back</button><div class="kick">Your pin · only on this device</div><h2>${esc(p.n||'Dropped pin')}</h2>
+ <div class="mute">${p.la.toFixed(5)}, ${p.lo.toFixed(5)}</div>${nearInfo(p.la,p.lo)}
+ <div class="btns"><a class="btn" href="${gmaps(p.la,p.lo)}" target="_blank" rel="noopener">Google Maps</a><a class="btn" href="${strava(p.la,p.lo,14)}" target="_blank" rel="noopener">Strava heatmap here</a></div>`;
+ render();openSheet()}
+function openGauge(gi){const g=gauges[gi],f=gfac[gi];sel=null;redraw();
+ detail=()=>`<button class="back" id="bback">‹ Back</button><div class="kick">USGS stream gauge ${esc(g.site)}</div><h2>${esc(title(g.name))}</h2>
+ <div class="facts"><div><span>Gauge read</span><b>${fmtQ(g.qobs)}</b></div><div><span>Model said</span><b>${fmtQ(g.qmodel)}</b></div>
+ <div><span>Drainage</span><b>${Math.round(g.da).toLocaleString()} km²</b></div><div><span>Correction used</span><b>${f?'×'+f.toFixed(2)+' flow':'none'}</b></div></div>
+ <div class="mute">${g.tobs?'Reading from '+esc(new Date(g.tobs).toLocaleString())+'. ':''}River pieces on the same river within a factor of 3 in drainage area use this correction.</div>
+ <div class="btns"><a class="btn pri" href="${usgs(g.site)}" target="_blank" rel="noopener">Live gauge page</a></div>`;
+ render();openSheet()}
+function openLake(k){sel=null;redraw();const c=map.getCenter();
+ detail=()=>`<button class="back" id="bback">‹ Back</button><div class="kick">${k.ft===436?'Reservoir':'Lake or pond'} · ${k.area>=1?k.area.toFixed(1):k.area.toFixed(2)} km²</div><h2>${esc(k.n||'Unnamed water')}</h2>
+ <p>Deep enough to paddle. Wind and waves are what matter here, and those aren't in the map yet.</p>
+ <div class="btns"><a class="btn" href="${gmaps(k.la,k.lo)}" target="_blank" rel="noopener">Google Maps</a><a class="btn" href="${strava(k.la,k.lo,13)}" target="_blank" rel="noopener">Strava heatmap here</a></div>`;
+ render();openSheet()}
+
+function bind(){
+ body.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{const s=D.stretches[+b.dataset.st];const pc=b.dataset.pc!=null?+b.dataset.pc:null;fitStretch(s);openStretch(s.k,pc)});
+ body.querySelectorAll('[data-tr]').forEach(b=>b.onclick=()=>{const t=tracks[+b.dataset.tr];t.show=true;map.fitBounds(L.latLngBounds(t.c),{padding:[40,40]});redraw()});
+ body.querySelectorAll('[data-rep]').forEach(b=>b.onclick=()=>{const r=reports.find(x=>x.id===b.dataset.rep);if(!r)return;map.setView([r.la,r.lo],Math.max(map.getZoom(),13));const i=nearestPiece(r.la,r.lo,30);if(i!=null)openStretch(P[i].st,i)});
+ const on=(id,ev,fn)=>{const e=document.getElementById(id);if(e)e[ev]=fn};
+ on('bback','onclick',()=>{detail=null;sel=null;redraw();render()});
+ const ck=(id,key,after)=>on(id,'onchange',e=>{S[key]=e.target.checked;saveS();after&&after()});
+ ck('cgauge','gauge',()=>{applyStep();redraw();render()});ck('cblend','blend',()=>{applyStep();redraw()});ck('csmall','small',redraw);ck('croads','showRoads',redraw);
+ ck('claunch','showLaunch',syncLayers);ck('cpins','showPins',syncLayers);ck('cgauges','showGauges',syncLayers);
+ const num=(id,key)=>on(id,'onchange',e=>{const v=parseFloat(e.target.value);if(!isFinite(v))return;S[key]=Math.round(v*2.54);if(S.goodD<=S.minD+5)S.goodD=S.minD+15;saveS();applyStep();redraw();render()});
+ num('smin','minD');num('sgood','goodD');
+ body.querySelectorAll('[data-base]').forEach(b=>b.onclick=()=>{setBase(b.dataset.base);render()});
+ on('nysyear','onchange',e=>{S.nysYear=e.target.value;saveS();setBase('nys');render()});
+ on('rop','oninput',e=>{S.riverOp=+e.target.value;saveS();setRiverOp()});
+ on('bphotos','onclick',()=>detail&&fetchPhotos(detail.piece));
+ body.querySelectorAll('[data-photo]').forEach(b=>b.onclick=()=>{const p=P[detail.piece];S.nysYear=b.dataset.photo;saveS();setBase('nys');map.setView([p.la,p.lo],Math.max(map.getZoom(),16));toast('Showing the '+b.dataset.photo+' photos')});
+ on('sinview','onchange',e=>{strInView=e.target.checked;store.set('strInView',strInView);render()});
+ on('ssort','onchange',e=>{strSort=e.target.value;store.set('strSort',strSort);render()});
+ on('bpins','onclick',()=>$('#fpins').click());
+ on('bpinsx','onclick',()=>{pins.length=0;store.set('pins',pins);drawPins();render();toast('Pins removed from this browser')});
+ on('bgpx','onclick',()=>$('#fgpx').click());
+ on('bcopy','onclick',async()=>{const data=JSON.stringify({v:1,pins,reports,marks,tracks:tracks.map(t=>({...t,show:false}))});
+  try{await navigator.clipboard.writeText(data);toast('Copied. Paste it into a note to keep a backup.')}catch(e){$('#pastebox').innerHTML=`<textarea rows="5" readonly>${esc(data)}</textarea><div class="mute">Copy this text by hand.</div>`}});
+ on('bpaste','onclick',()=>{$('#pastebox').innerHTML=`<textarea id="pastet" rows="5" placeholder="Paste data copied from this map"></textarea><div class="btns"><button class="btn pri" id="pastego">Add to this browser</button></div>`;
+  $('#pastego').onclick=()=>{try{const d=JSON.parse($('#pastet').value);const have=new Set(reports.map(r=>r.id));(d.reports||[]).forEach(r=>{if(!have.has(r.id))reports.push(r)});
+   Object.assign(marks,d.marks||{});if(d.pins&&d.pins.length&&!pins.length)pins.push(...d.pins);(d.tracks||[]).forEach(t=>{if(!tracks.some(x=>x.id===t.id))tracks.push(t)});
+   store.set('reports',reports);store.set('marks',marks);store.set('pins',pins);store.set('tracks',tracks);drawPins();drawReports();render();toast('Added')}catch(e){toast('That text could not be read')}}});
+}
+function fitStretch(s){const a=map.unproject([s.bb[0],s.bb[1]],0),b=map.unproject([s.bb[2],s.bb[3]],0);map.fitBounds(L.latLngBounds(a,b),{padding:[50,50],maxZoom:14})}
+
+// ---------- files: pins CSV and GPX
+function parseCSV(t){const rows=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];
+ if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+ else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f=''}else f+=c}
+ if(f||row.length){row.push(f);rows.push(row)}return rows}
+$('#fpins').onchange=async e=>{const f=e.target.files[0];if(!f)return;const rows=parseCSV(await f.text());const h=rows.shift().map(x=>x.trim().toLowerCase());
+ const ia=h.findIndex(x=>x.startsWith('lat')),io=h.findIndex(x=>x.startsWith('lon')||x.startsWith('lng')),inm=h.indexOf('name');
+ if(ia<0||io<0){toast('No Latitude and Longitude columns found');return}
+ const out=[];for(const r of rows){const la=parseFloat(r[ia]),lo=parseFloat(r[io]);if(isFinite(la)&&isFinite(lo)&&Math.abs(la)<=90&&Math.abs(lo)<=180)out.push({n:(r[inm]||'').trim().slice(0,120),la:+la.toFixed(5),lo:+lo.toFixed(5)})}
+ pins.length=0;pins.push(...out);store.set('pins',pins);S.showPins=true;saveS();drawPins();syncLayers();render();toast(out.length+' pins loaded into this browser');e.target.value=''};
+const hav=(a,b)=>{const R=6371,dl=(b[0]-a[0])*Math.PI/180,dn=(b[1]-a[1])*Math.PI/180,x=Math.sin(dl/2)**2+Math.cos(a[0]*Math.PI/180)*Math.cos(b[0]*Math.PI/180)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
+$('#fgpx').onchange=async e=>{for(const f of e.target.files){try{
+ const x=new DOMParser().parseFromString(await f.text(),'application/xml');const pts=[...x.getElementsByTagName('trkpt')];if(!pts.length){toast(f.name+' has no track');continue}
+ const c=[];let dist=0,last=null,t0=null;for(const p of pts){const la=+p.getAttribute('lat'),lo=+p.getAttribute('lon');if(!isFinite(la)||!isFinite(lo))continue;
+  if(!t0){const tm=p.getElementsByTagName('time')[0];if(tm)t0=tm.textContent}
+  if(!last||hav(last,[la,lo])>0.02){if(last)dist+=hav(last,[la,lo]);c.push([+la.toFixed(5),+lo.toFixed(5)]);last=[la,lo]}}
+ const nm=(x.getElementsByTagName('name')[0]?.textContent||f.name).slice(0,80);
+ const hits=new Set();for(const p of c){const i=nearestPiece(p[0],p[1],25);if(i!=null)hits.add(i)}
+ const t={id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),name:nm,date:t0?t0.slice(0,10):'',start:t0,c,km:dist,onRiver:hits.size*0.25,pieces:[...hits].map(i=>P[i].fid+':'+P[i].pos),show:true};
+ tracks.push(t);if(!store.set('tracks',tracks)){tracks.pop()}else{map.fitBounds(L.latLngBounds(c),{padding:[40,40]});toast(`${nm}: ${km(dist)} km, ${km(t.onRiver)} km on mapped rivers`)}
+ }catch(err){toast('Could not read '+f.name)}}e.target.value='';redraw();setTab('mine')};
+
+// ---------- search
+const sugg=$('#sugg');let IDX=[];
+function buildIndex(){
+ const seen=new Map();for(const s of D.stretches){if(!s.name)continue;const o=seen.get(s.name);if(!o||s.len>o.len)seen.set(s.name,s)}
+ IDX=[...[...seen.values()].map(s=>({t:'River',c:'#2ee59d',n:s.name,sb:km(s.len)+' km',go:()=>{fitStretch(s);openStretch(s.k)}})),
+  ...lakes.filter(k=>k.n).map(k=>({t:'Lake',c:'#4aa3ff',n:k.n,sb:k.area.toFixed(1)+' km²',go:()=>{map.setView([k.la,k.lo],Math.max(12,map.getZoom()));openLake(k)}})),
+  ...launches.map(l=>({t:'Launch',c:'#00f5d4',n:l.n,sb:l.w,go:()=>{map.setView([l.la,l.lo],14);openLaunch(l)}})),
+  ...towns.filter(t=>t.c!=='hamlet').map(t=>({t:'Town',c:'#e9f1ec',n:t.n,sb:t.c,go:()=>map.setView([t.la,t.lo],12)})),
+  ...towns.filter(t=>t.c==='hamlet').map(t=>({t:'Town',c:'#c9d4ce',n:t.n,sb:'hamlet',go:()=>map.setView([t.la,t.lo],13)}))];
+}
+$('#q').oninput=()=>{const q=$('#q').value.trim().toLowerCase();if(q.length<2){sugg.style.display='none';return}
+ const pinsIdx=pins.map((p,i)=>({t:'Pin',c:'#ffd166',n:p.n||'Dropped pin',sb:'your pin',go:()=>{map.setView([p.la,p.lo],14);openPin(i)}}));
+ const res=[...IDX,...pinsIdx].filter(x=>x.n&&x.n.toLowerCase().includes(q)).sort((a,b)=>(b.n.toLowerCase().startsWith(q)-a.n.toLowerCase().startsWith(q))).slice(0,12);
+ sugg.innerHTML=res.map((r,i)=>`<button data-i="${i}" role="option"><span class="ic" style="background:${r.c}">${r.t[0]}</span><span><div>${esc(r.n)}</div><div class="sb">${esc(r.t)}${r.sb?' · '+esc(r.sb):''}</div></span></button>`).join('')||'<div class="mute" style="padding:10px 12px">Nothing by that name in the mapped area yet</div>';
+ sugg.style.display='block';sugg.querySelectorAll('button').forEach(b=>b.onclick=()=>{res[+b.dataset.i].go();sugg.style.display='none';$('#q').blur()})};
+$('#q').onkeydown=e=>{if(e.key==='Escape'){sugg.style.display='none'}if(e.key==='Enter'){const b=sugg.querySelector('button');b&&b.click()}};
+document.addEventListener('click',e=>{if(!$('#top').contains(e.target))sugg.style.display='none'});
+
+// ---------- map click
+map.on('click',e=>{const x=wx(e.latlng.lng),y=wy(e.latlng.lat);const i=hit(x,y,9);
+ if(i!=null){openStretch(P[i].st,i);return}const k=lakeAt(x,y);if(k){openLake(k);return}
+ if(detail){detail=null;sel=null;redraw();render()}});
+map.on('moveend',()=>{if(!detail&&(tab==='now'||tab==='str'))render()});
+
+// ---------- tabs, collapse, phone sheet
+document.querySelectorAll('.tabs [role=tab]').forEach(b=>b.onclick=()=>{setTab(b.id.slice(4));openSheet()});
+$('#collapse').onclick=()=>{const c=$('#panel').classList.toggle('closed');$('#collapse').textContent=c?'+':'–';$('#collapse').setAttribute('aria-label',c?'Show panel':'Hide panel')};
+const phone=()=>matchMedia('(max-width:760px)').matches;
+let sheetH=0;const panel=$('#panel');
+const setSheet=h=>{sheetH=clamp(h,64,innerHeight*0.88);document.documentElement.style.setProperty('--sheet',sheetH+'px')};
+function openSheet(){if(phone()&&sheetH<innerHeight*0.45)setSheet(innerHeight*0.55)}
+function topH(){document.documentElement.style.setProperty('--toph',($('#top').offsetHeight+8)+'px')}
+if(phone())setSheet(118);addEventListener('resize',()=>{topH();if(phone()&&!sheetH)setSheet(118)});topH();
+{let y0=null,h0=0;const start=e=>{y0=e.touches?e.touches[0].clientY:e.clientY;h0=sheetH;panel.classList.add('drag')};
+ const move=e=>{if(y0==null)return;const y=e.touches?e.touches[0].clientY:e.clientY;setSheet(h0+(y0-y))};
+ const end=()=>{if(y0==null)return;y0=null;panel.classList.remove('drag');const h=sheetH,H=innerHeight;setSheet(h<H*0.25?118:h<H*0.7?H*0.55:H*0.88)};
+ $('#grab').addEventListener('touchstart',start,{passive:true});addEventListener('touchmove',move,{passive:true});addEventListener('touchend',end);
+ $('#grab').addEventListener('mousedown',start);addEventListener('mousemove',move);addEventListener('mouseup',end);
+ $('#grab').onclick=()=>{if(phone())setSheet(sheetH<innerHeight*0.4?innerHeight*0.55:118)}}
+
+// ---------- time slider
+$('#t').oninput=e=>{step=+e.target.value;applyStep();redraw();if(detail&&detail.k!=null)openStretch(detail.k,detail.piece);else render()};
+
+// ---------- decode
+function decLine(c){const n=c.length,out=new Float64Array(n);let x=0,y=0;for(let i=0;i<n;i+=2){x+=c[i];y+=c[i+1];out[i]=wx(x/1e5);out[i+1]=wy(y/1e5)}return out}
+function bbOf(a){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(let i=0;i<a.length;i+=2){if(a[i]<x0)x0=a[i];if(a[i]>x1)x1=a[i];if(a[i+1]<y0)y0=a[i+1];if(a[i+1]>y1)y1=a[i+1]}return [x0,y0,x1,y1]}
+
+async function main(){
+ const [pc,nowj,meta,gj,lk,ob,lj,tw,rm,rt,ar,rel]=await Promise.all([
+  get('data/pieces.json',8.3e6),get('data/now.json',1.3e6),get('data/meta.json',800),get('data/gauges.json',1e4),get('data/lakes.json',3e5),get('data/obstacles.json',8e3),
+  get('data/launches_public.json',1.4e4),get('data/towns.json',1.7e5),get('data/roads_major.json',5.6e5),get('data/roads_tertiary.json',5.7e5),
+  get('data/area.geojson',8e4),get('data/relief.webp',6.3e5,'blob')]);
+ meta.times=nowj.times;meta.nowBuilt=nowj.built;D.meta=meta;Q=nowj.q;$('#built').textContent=new Date(meta.times[0].replace(' ','T')+'Z').toLocaleDateString([], {month:'short',day:'numeric'});
+ // relief image
+ const rb=[[41.85,-77.95],[43.75,-74.55]];
+ reliefLayer=L.imageOverlay(URL.createObjectURL(rel),rb,{pane:'relief',opacity:1,interactive:false});
+ // pieces
+ const C=pc.cols,ix=Object.fromEntries(C.map((c,i)=>[c,i]));N=pc.rows.length;
+ let tot=0;for(const r of pc.rows)tot+=r[0].length;XY=new Float64Array(tot);OFF=new Uint32Array(N+1);BB=new Float64Array(N*4);
+ let o=0;P=new Array(N);
+ for(let i=0;i<N;i++){const r=pc.rows[i],a=decLine(r[0]);XY.set(a,o);OFF[i]=o;o+=a.length;const b=bbOf(a);BB.set(b,i*4);
+  const mid=Math.floor(a.length/4)*2;
+  P[i]={name:r[ix.name],da:r[ix.da],slope:r[ix.slope],k:r[ix.k],qthr:r[ix.qthr],fi:r[ix.fi],kc:r[ix.kc],qbf:r[ix.qbf],p6:r[ix.p6],p12:r[ix.p12],canal:r[ix.canal],gauge:r[ix.gauge],
+   seff:r[ix.seff],qmean:r[ix.qmean],fid:r[ix.fid],lp:r[ix.lp],pos:r[ix.pos],
+   la:map.unproject([a[mid],a[mid+1]],0).lat,lo:map.unproject([a[mid],a[mid+1]],0).lng}}
+ OFF[N]=o;pc.rows=null;
+ for(const p of P){const r=Q[p.fi];p.qnow=r&&r[0]!=null?r[0]:null}
+ const lpMap=new Map();for(let i=0;i<N;i++){const l=P[i].lp;(lpMap.get(l)||lpMap.set(l,[]).get(l)).push(i)}
+ D.lpIdx=[...lpMap.values()].map(a=>a.sort((x,y)=>P[x].pos-P[y].pos));
+ depth=new Float32Array(N);cls=new Uint8Array(N);blendA=new Uint8Array(N);colIdx=new Uint8Array(N);
+ // gauges
+ gauges=gj;for(const g of gauges){const p=P[g.piece];g.qmodel=p&&p.qnow!=null?p.qnow:null;const o=nowj.gauges&&nowj.gauges[g.site];if(o){g.qobs=o[0];g.tobs=o[1]}}
+ gfac=gauges.map(g=>g.qobs!=null&&g.qmodel>0?clamp(g.qobs/g.qmodel,0.25,4):0);
+ // lakes
+ lakes=lk.map(k=>{const r=k[0].map(poly=>decLine(poly[0]));const bb=bbOf(r[0]);for(const q of r.slice(1)){const b=bbOf(q);bb[0]=Math.min(bb[0],b[0]);bb[1]=Math.min(bb[1],b[1]);bb[2]=Math.max(bb[2],b[2]);bb[3]=Math.max(bb[3],b[3])}
+  const cx=(bb[0]+bb[2])/2,cy=(bb[1]+bb[3])/2,ll=map.unproject([cx,cy],0);return {r,bb,n:k[1],area:k[2],ft:k[3],cx,cy,la:ll.lat,lo:ll.lng}}).sort((a,b)=>b.area-a.area);
+ obst=ob.map(o=>({x:wx(o[1]),y:wy(o[0]),t:o[2],n:o[3]}));
+ const mb=meta.bounds;launches=lj.filter(l=>l[0]>mb[1]-0.05&&l[0]<mb[3]+0.05&&l[1]>mb[0]-0.05&&l[1]<mb[2]+0.05).map(l=>({la:l[0],lo:l[1],n:l[2]||l[3]||'Launch',w:l[3]||'',a:l[4]||'',src:l[5]}));
+ const CR={city:0,town:1,village:2,hamlet:3};
+ towns=tw.filter(t=>CR[t[4]]!=null).map(t=>({la:t[0],lo:t[1],x:wx(t[1]),y:wy(t[0]),n:t[2],c:t[4],p:t[5]})).sort((a,b)=>CR[a.c]-CR[b.c]||b.p-a.p);
+ const rd=a=>a.map(r=>{const c=decLine(r[0]);return {c,bb:bbOf(c),lv:r[1],n:r[2]}});
+ roads.major=rd(rm);roads.tertiary=rd(rt);
+ D.area=ar.features.flatMap(f=>(f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates).flatMap(poly=>poly.map(ring=>{const a=new Float64Array(ring.length*2);ring.forEach((p,j)=>{a[j*2]=wx(p[0]);a[j*2+1]=wy(p[1])});return a})));
+ // time steps
+ steps=meta.times.map((t,i)=>i);
+ $('#t').max=steps.length-1;
+ applyStep();buildStretches();buildIndex();
+ can.addTo(map);setBase(S.base,true);setRiverOp();addMarkers();syncLayers();
+ map.fitBounds([[meta.bounds[1],meta.bounds[0]],[meta.bounds[3],meta.bounds[2]]],{paddingTopLeft:phone()?[10,140]:[410,20],paddingBottomRight:phone()?[10,130]:[20,20]});
+ $('#load').remove();render();
+ // minor roads later, only when zoomed in
+ map.on('zoomend',async function lazy(){if(map.getZoom()<12.5||roads.minor||lazy.busy)return;lazy.busy=true;try{roads.minor=rd(await get('data/roads_minor.json',5e6));redraw()}catch(e){}});
+ // try live USGS readings (works when hosted somewhere that allows it; otherwise the readings in now.json are used)
+ try{const sites=gauges.map(g=>g.site).join(',');const r=await fetch(`https://waterservices.usgs.gov/nwis/iv/?format=json&parameterCd=00060&sites=${sites}`);if(r.ok){const j=await r.json();
+  for(const ts of j.value.timeSeries){const s=ts.sourceInfo.siteCode[0].value,v=ts.values[0].value.at(-1);const gi=gauges.findIndex(g=>g.site===s);if(gi>=0&&v&&+v.value>=0){gauges[gi].qobs=+v.value/CFS;gauges[gi].tobs=v.dateTime}}
+  gfac=gauges.map(g=>g.qobs!=null&&g.qmodel>0?clamp(g.qobs/g.qmodel,0.25,4):0);applyStep();redraw();addMarkers();syncLayers();render();toast('Live gauge readings loaded')}}catch(e){}
+}
+main().catch(err=>{$('#lmsg').textContent='The river data did not load. Reload the page to try again.';console.error(err)});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+"""Daily refresh: latest National Water Model flows (analysis + 10-day forecast) for every mapped flowline,
+plus the latest USGS gauge readings. Writes web/data/now.json. Run from the repo root:
+    python pipeline/refresh.py
+Needs: numpy, h5py, h5netcdf."""
+import io, json, re, sys, datetime as dt, urllib.request, concurrent.futures as cf, csv, os
+import numpy as np, h5netcdf
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WEB = os.environ.get("WEB_DIR", f"{ROOT}/web")  # folder holding the site (data/ inside it)
+S3 = "https://noaa-nwm-pds.s3.amazonaws.com/"
+UA = {"User-Agent": "waterways-tool refresh"}
+
+def get(u, t=180):
+    req = urllib.request.Request(u, headers=UA)
+    for k in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=t) as r: return r.read()
+        except Exception:
+            if k == 3: raise
+
+def keys(prefix):
+    t = get(S3 + "?list-type=2&prefix=" + prefix).decode()
+    return re.findall(r"<Key>([^<]*)</Key>", t)
+
+rows = list(csv.DictReader(open(f"{ROOT}/pipeline/static/flow_xwalk.csv")))
+fid = np.array([int(r["feature_id"]) for r in rows]); nmean = np.array([float(r["nwm_mean"]) for r in rows]); base = np.array([float(r["base"]) for r in rows])
+
+def flows(u):
+    with h5netcdf.File(io.BytesIO(get(u)), "r") as f:
+        ids = f["feature_id"][:]; sv = f["streamflow"]; raw = sv[:]; t = int(f["time"][:][0])
+        fill = sv.attrs.get("_FillValue", None)
+        q = raw.astype(np.float64) * float(sv.attrs.get("scale_factor", 1.0)) + float(sv.attrs.get("add_offset", 0.0))
+        if fill is not None: q[raw == fill] = np.nan  # stored as scaled integers; h5netcdf doesn't unpack them
+    o = np.argsort(ids); ids, q = ids[o], q[o]
+    pos = np.clip(np.searchsorted(ids, fid), 0, len(ids) - 1); ok = ids[pos] == fid
+    v = np.where(ok, q[pos], np.nan); v[v < -1] = np.nan
+    return t, v
+
+now = dt.datetime.now(dt.timezone.utc)
+# newest analysis file and newest complete medium-range cycle (f240 present), looking back 2 days
+ana = None; mr = None
+for back in range(3):
+    day = (now - dt.timedelta(days=back)).strftime("%Y%m%d")
+    if ana is None:
+        a = sorted(k for k in keys(f"nwm.{day}/analysis_assim/") if k.endswith("analysis_assim.channel_rt.tm00.conus.nc"))
+        if a: ana = a[-1]
+    if mr is None:
+        m = keys(f"nwm.{day}/medium_range_mem1/")
+        cyc = sorted({re.search(r"\.t(\d\d)z\.", k).group(1) for k in m if k.endswith("channel_rt_1.f240.conus.nc")})
+        if cyc: mr = (day, cyc[-1])
+    if ana and mr: break
+if not ana or not mr: sys.exit("no NWM files found")
+urls = [S3 + ana]
+t_ana = None
+urls += [f"{S3}nwm.{mr[0]}/medium_range_mem1/nwm.t{mr[1]}z.medium_range.channel_rt_1.f{h:03d}.conus.nc" for h in range(12, 241, 12)]
+with cf.ThreadPoolExecutor(6) as ex: res = list(ex.map(flows, urls))
+t0 = res[0][0]
+keep = [0] + [i for i in range(1, len(res)) if res[i][0] > t0]  # forecast steps after the analysis time
+times = [str(dt.datetime(1970, 1, 1) + dt.timedelta(minutes=res[i][0]))[:16] for i in keep]
+Q = np.vstack([res[i][1] for i in keep]) / np.maximum(nmean, 1e-4) * base  # steps x flowlines, cms
+q = [[None if not np.isfinite(x) else float("%.3g" % x) for x in Q[:, j]] for j in range(Q.shape[1])]
+# USGS gauges (instantaneous discharge, cfs -> cms)
+gauges = {}
+try:
+    sites = [g["site"] for g in json.load(open(f"{WEB}/data/gauges.json"))]
+    j = json.loads(get("https://waterservices.usgs.gov/nwis/iv/?format=json&parameterCd=00060&siteStatus=active&sites=" + ",".join(sites), 60))
+    for ts in j["value"]["timeSeries"]:
+        v = ts["values"][0]["value"]
+        if v and float(v[-1]["value"]) >= 0:
+            gauges[ts["sourceInfo"]["siteCode"][0]["value"]] = [round(float(v[-1]["value"]) / 35.3147, 3), v[-1]["dateTime"]]
+except Exception as e:
+    print("gauges skipped:", e)
+out = {"times": times, "built": now.strftime("%Y-%m-%d %H:%M UTC"), "source": [ana, f"medium_range t{mr[1]}z {mr[0]}"], "q": q, "gauges": gauges}
+json.dump(out, open(f"{WEB}/data/now.json", "w"), separators=(",", ":"))
+print("steps", len(times), times[0], "->", times[-1], "| flowlines", len(q), "valid", int(np.isfinite(Q[0]).sum()), "| gauges", len(gauges))
