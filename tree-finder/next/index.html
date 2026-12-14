@@ -338,6 +338,8 @@ function restyle(){const z=map.getZoom();
  for(const g of [ly.dotsBig,ly.dotsSmall])g&&g.eachLayer(m=>m.setStyle({fillColor:patchCol(),color:light()?'#fff':'#04201b'}).setRadius(dotR(m.ac,z)))}
 
 /* ---------- what shows at which zoom ---------- */
+// Only the parking markers near the view are kept on the page, so phones stay quick.
+let PMK=[];function cullPark(){const l=ly.parking;if(!l||!map.hasLayer(l))return;const b=map.getBounds().pad(.3);for(const m of PMK){const i=b.contains(m.getLatLng());if(i&&!l.hasLayer(m))l.addLayer(m);else if(!i&&l.hasLayer(m))l.removeLayer(m)}}
 const show=(l,on)=>{if(!l)return;on?(!map.hasLayer(l)&&map.addLayer(l)):(map.hasLayer(l)&&map.removeLayer(l))};
 function gate(){const z=map.getZoom(),w=want;
  show(heat,w.heat);
@@ -345,7 +347,7 @@ function gate(){const z=map.getZoom(),w=want;
  show(ly.roads,w.roads&&!light());
  if(w.roads&&!light()&&z>=12.5)need('roads_minor');show(ly.minor,w.roads&&!light()&&z>=12.5);
  if(w.trails&&z>=11)need('trails');show(ly.trails,w.trails&&z>=11);
- show(ly.parking,w.parking&&z>=12);
+ show(ly.parking,w.parking&&z>=12);cullPark();
  if(w.patches&&z>=12)need('patchpoly');
  const polys=!!ly.poly&&z>=12;
  show(ly.poly,w.patches&&polys);show(ly.dotsBig,w.patches&&!polys&&z>=10.5);show(ly.dotsSmall,w.patches&&!polys&&z>=11.5);
@@ -387,7 +389,7 @@ function makeLabels(){const L2=[];
  LABELS=L2}
 function tl(t,minz){const fs=t.rank===1?15:t.rank===2?13.5:12,cw=t.rank===1?9.2:fs*.52;return{kind:'town',ll:L.latLng(t.lat,t.lon),minz,w:t.name.length*cw+4,h:fs+4,cls:'lab town t'+t.rank,html:esc(t.name)}}
 map.on('zoomstart',()=>labPane.classList.add('hide'));
-map.on('moveend',()=>{drawLabels();saveHash()});
+map.on('moveend',()=>{drawLabels();cullPark();saveHash()});
 map.on('zoomend',()=>{gate();restyle();applyHeat();if(S.sel)highlight(S.sel)});
 
 /* ---------- search ---------- */
@@ -521,7 +523,7 @@ $('#body').addEventListener('click',ev=>{const g=ev.target.closest('[data-go]'),
  else if(act==='zoom'){const s=S.sel;select(s)}
  else if(act==='share'){share()}
  else if(act.startsWith('base:')){ev.preventDefault();setBase(act.slice(5),true)}});
-async function share(){saveHash();const url=location.href,title=document.title;
+async function share(){saveHash();const url=location.href,h=S.sel&&$('#card h2'),title=h?h.textContent+' · Christmas tree finder':document.title;
  try{if(navigator.share&&phone()){await navigator.share({title,url});return}await navigator.clipboard.writeText(url);toast('Link copied')}catch(e){if(e&&e.name==='AbortError')return;prompt('Copy this link',url)}}
 
 /* ---------- places list ---------- */
@@ -574,12 +576,13 @@ addEventListener('resize',()=>{setSheet();map.invalidateSize()});
 /* ---------- location and home ---------- */
 $('#b-home').onclick=()=>go(ITHACA,12);
 $('#b-loc').onclick=()=>{if(!navigator.geolocation){toast('Your browser does not share location');return}
- toast('Finding you…',0);navigator.geolocation.getCurrentPosition(p=>{const la=p.coords.latitude,lo=p.coords.longitude;toast('');
+ toast('Finding you…',0);let done=false;const fail=m=>{if(done)return;done=true;toast(m)};setTimeout(()=>fail('Could not find your location. Check that location is allowed for this page.'),20000);
+ navigator.geolocation.getCurrentPosition(p=>{if(done)return;done=true;const la=p.coords.latitude,lo=p.coords.longitude;toast('');
   if(meM)map.removeLayer(meM);meM=L.marker([la,lo],{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[18,18]}),keyboard:false,interactive:false,zIndexOffset:1000}).addTo(map);
   $('#b-loc').classList.add('on');S.origin=[la,lo];S.originName='you';S.sort='near';
   if(B.pad(0.2).contains([la,lo]))goTo(L.latLng(la,lo),12);else toast('You are outside the mapped area. Places are sorted by distance from you.',4000);
   if(S.sel)clearSel();else renderList();setTab('places');if(phone()&&SHEET.cur==='peek')setSheet('half')},
-  e=>toast(e.code===1?'Location is turned off for this page':'Could not find your location'),{enableHighAccuracy:true,timeout:12000,maximumAge:60000})};
+  e=>fail(e.code===1?'Location is turned off for this page':'Could not find your location'),{enableHighAccuracy:true,timeout:12000,maximumAge:60000})};
 map.on('click',()=>{if(Date.now()-hitAt<300)return;if(S.sel)clearSel();if(phone()&&SHEET.cur==='full')setSheet('half')});
 
 /* ---------- address bar ---------- */
@@ -606,7 +609,7 @@ toast('Loading map…',0);
  const mk=(min,max)=>L.layerGroup(PT.map((p,i)=>[p,i]).filter(([p])=>p[2]>=min&&p[2]<max).map(([p,i])=>{const m=L.circleMarker([p[0],p[1]],{renderer:mainR,radius:3,weight:1.2,color:'#04201b',fillColor:'#00f5d4',fillOpacity:.95,opacity:.9});m.ac=p[2];m.on('click',()=>{hit();select({k:'patch',id:i},{nofly:true})});return m}));
  ly.dotsBig=mk(5,1e9);ly.dotsSmall=mk(0,5);
  const pIcon=L.divIcon({className:'',html:'<div class="pk">P</div>',iconSize:[20,20],iconAnchor:[10,10]});
- ly.parking=L.layerGroup(PARK.map((p,i)=>L.marker([p.lat,p.lon],{icon:pIcon,title:p.name||'Parking',alt:'Parking',keyboard:false}).on('click',()=>{hit();select({k:'park',id:i},{nofly:true})})));
+ PMK=PARK.map((p,i)=>L.marker([p.lat,p.lon],{icon:pIcon,title:p.name||'Parking',alt:'Parking',keyboard:false}).on('click',()=>{hit();select({k:'park',id:i},{nofly:true})}));ly.parking=L.layerGroup();
  buildIndex();makeLabels();gate();restyle();drawLabels();renderList();toast('');hashOK=true;
  if(HASH.sel){const s=HASH.sel;const okId=s.k==='land'?LAND[s.id]:s.k==='patch'?PT[s.id]:s.k==='park'?PARK[s.id]:s.k==='town'?TOWNS[s.id]:s.k==='trail'?TRS[s.id]:s.k==='geo'&&isFinite(s.lat)&&isFinite(s.lon);if(okId)select(s,{nofly:!!HASH.z})}
  saveHash();
