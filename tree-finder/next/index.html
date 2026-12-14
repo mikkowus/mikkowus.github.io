@@ -135,7 +135,7 @@ input[type=range]{width:100%;accent-color:#00c9ae}
  .brand>div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.law{font-size:12.5px;margin:0}
  kbd{display:none!important}
  #sugg{max-height:calc(100svh - 140px)}
- #panel{position:fixed;left:0;right:0;bottom:0;height:var(--sheet);border-radius:18px 18px 0 0;border-width:1px 0 0;transition:height .28s cubic-bezier(.2,.8,.2,1);box-shadow:0 -6px 30px rgba(0,0,0,.45)}
+ #panel{position:fixed;left:0;right:0;bottom:0;height:var(--sheet);background:#0d1613;border-radius:18px 18px 0 0;border-width:1px 0 0;transition:height .28s cubic-bezier(.2,.8,.2,1);box-shadow:0 -6px 30px rgba(0,0,0,.45)}
  #panel.drag{transition:none}
  #panel.closed .body{display:block}
  .grab{display:block;padding:8px 0 2px;touch-action:none;cursor:grab}.grab span{display:block;width:40px;height:5px;border-radius:3px;background:rgba(255,255,255,.3);margin:0 auto}
@@ -293,9 +293,10 @@ const tileXY=(lat,lon,z)=>{const n=2**z,x=Math.floor((lon+180)/360*n),r=lat*Math
 let base='sat',userBase=null;
 function setBase(k,user){const b=BASES[k];if(!b||!b.layer)return;for(const n in BASES){const l=BASES[n].layer;if(l&&n!==k)map.removeLayer(l)}map.addLayer(b.layer);base=k;if(user)userBase=k;
  document.getElementById('map').classList.toggle('light',b.light);
- if(!heatTouched)heat.setOpacity(k==='sat'?.85:.6),$('#heatop').value=Math.round(heat.options.opacity*100);
+ if(!heatTouched)heatBase=k==='sat'?.85:.6,$('#heatop').value=Math.round(heatBase*100);applyHeat();
  restyle();drawLabels();buildBases();saveHash()}
-let heatTouched=false;
+let heatTouched=false,heatBase=.85;
+function applyHeat(){const z=map.getZoom();heat.setOpacity(heatBase*(z<12?1:z<13?.85:z<14?.7:.55))}
 const probe=(u,ok,bad)=>{const im=new Image();im.onload=ok;im.onerror=bad||(()=>{});im.src=u};
 probe(BASES.aerial.thumb,()=>{BASES.aerial.layer=nys('Latest');BASES.cir.layer=nys('Latest_cir');BASES.aerial.ok=BASES.cir.ok=true;if(!userBase)setBase(HASH.b&&BASES[HASH.b]?.ok?HASH.b:'aerial');else buildBases()},()=>{$('#aerialnote').hidden=false;buildBases()});
 probe(BASES.topo.thumb,()=>{BASES.topo.ok=true;if(HASH.b==='topo'&&!userBase)setBase('topo');buildBases()});
@@ -384,7 +385,7 @@ function makeLabels(){const L2=[];
 function tl(t,minz){const fs=t.rank===1?15:t.rank===2?13.5:12,cw=t.rank===1?9.2:fs*.52;return{kind:'town',ll:L.latLng(t.lat,t.lon),minz,w:t.name.length*cw+4,h:fs+4,cls:'lab town t'+t.rank,html:esc(t.name)}}
 map.on('zoomstart',()=>labPane.classList.add('hide'));
 map.on('moveend',()=>{drawLabels();saveHash()});
-map.on('zoomend',()=>{gate();restyle();if(S.sel)highlight(S.sel)});
+map.on('zoomend',()=>{gate();restyle();applyHeat();if(S.sel)highlight(S.sel)});
 
 /* ---------- search ---------- */
 const ALIAS={sf:'state forest',nf:'national forest',wma:'wildlife management area',sp:'state park',mt:'mount',ctr:'center',rd:'road'};
@@ -424,7 +425,8 @@ async function webSearch(q){const wait=1100-(Date.now()-lastWeb);if(wait>0)await
 function pick(e){if(!e)return;if(e.k==='web'){webSearch(e.q);return}
  $('#sugg').hidden=true;$('#q').setAttribute('aria-expanded','false');if(phone())$('#q').blur();
  if(e.k==='coord'||e.k==='geo'){select({k:'geo',lat:e.lat,lon:e.lon,name:e.k==='coord'?`${e.lat.toFixed(5)}, ${e.lon.toFixed(5)}`:e.name,sub:e.sub,bb:e.bb})}
- else select({k:e.k,id:e.id})}
+ else select({k:e.k,id:e.id});
+ if(e.name){$('#q').value=e.k==='coord'?'':e.name;$('.sbox').classList.toggle('has',!!$('#q').value)}}
 $('#q').addEventListener('input',()=>{sugI=0;$('.sbox').classList.toggle('has',!!$('#q').value);renderSugg()});
 $('#q').addEventListener('focus',()=>{if($('#q').value)renderSugg()});
 $('#q').addEventListener('keydown',ev=>{const n=SUG.length;
@@ -452,15 +454,15 @@ function highlight(s){if(hl)map.removeLayer(hl);hl=null;const g=[];
 function trailFeatures(id){if(typeof id==='string'&&id.startsWith('t:'))return[ly.trailF[+id.slice(2)]];const t=TRS[id];if(!t)return[];const bb=L.latLngBounds([t.s-.003,t.w-.003],[t.n+.003,t.e+.003]);
  return ly.trailF.filter(f=>{if(f.properties.name!==t.name)return false;if(!f._b)f._b=L.geoJSON(f).getBounds();return bb.contains(f._b)})}
 function select(s,o={}){S.sel=s;if(pinM){map.removeLayer(pinM);pinM=null}
- if(s.k==='town'){const t=TOWNS[s.id];S.origin=[t.lat,t.lon];S.originName=t.name;S.sort='near';if(!o.nofly)goTo(L.latLng(t.lat,t.lon),12)}
+ if(phone()&&SHEET.cur==='peek')setSheet('half');
+ if(s.k==='town'){const t=TOWNS[s.id];pinM=L.marker([t.lat,t.lon],{icon:L.divIcon({className:'',html:'<div class="pin"></div>',iconSize:[26,26],iconAnchor:[13,26]}),keyboard:false,interactive:false}).addTo(map);S.origin=[t.lat,t.lon];S.originName=t.name;S.sort='near';if(!o.nofly)goTo(L.latLng(t.lat,t.lon),11.5)}
  if(s.k==='geo'){pinM=L.marker([s.lat,s.lon],{icon:L.divIcon({className:'',html:'<div class="pin"></div>',iconSize:[26,26],iconAnchor:[13,26]}),keyboard:false,interactive:false}).addTo(map);S.origin=[s.lat,s.lon];S.originName=s.name;
   if(!o.nofly){if(s.bb&&Math.abs(s.bb[1]-s.bb[0])>.01)go(L.latLngBounds([s.bb[0],s.bb[2]],[s.bb[1],s.bb[3]]),14);else goTo(L.latLng(s.lat,s.lon),14)}}
  if(s.k==='land'&&!o.nofly){const b=LAND[s.id].properties.bb;go(L.latLngBounds([b[1],b[0]],[b[3],b[2]]),14)}
  if(s.k==='patch'&&!o.nofly){const p=PT[s.id];goTo(L.latLng(p[0],p[1]),p[2]>40?13.5:14.5)}
  if(s.k==='trail'){if(want.trails)need('trails');if(!o.nofly){if(typeof s.id==='number'){const t=TRS[s.id];go(L.latLngBounds([t.s,t.w],[t.n,t.e]),15)}}}
  if(s.k==='park'&&!o.nofly){const p=PARK[s.id];goTo(L.latLng(p.lat,p.lon),15.5)}
- highlight(s);setTab('places');renderCard();saveHash();
- if(phone()&&SHEET.cur==='peek')setSheet('half')}
+ highlight(s);setTab('places');renderCard();saveHash()}
 function clearSel(){S.sel=null;if(hl)map.removeLayer(hl);hl=null;if(pinM){map.removeLayer(pinM);pinM=null}$('#card').hidden=true;$('#listview').hidden=false;renderList();saveHash()}
 function nearLands(lat,lon,n=6){return LAND.map((f,i)=>{const b=f.properties.bb;return{i,d:km(lat,lon,Math.min(Math.max(lat,b[1]),b[3]),Math.min(Math.max(lon,b[0]),b[2]))}}).sort((a,b)=>a.d-b.d).slice(0,n+14).map(o=>({i:o.i,d:landKm(o.i,lat,lon)})).sort((a,b)=>a.d-b.d).slice(0,n)}
 function nearPark(lat,lon){let b=-1,bd=1e9;PARK.forEach((p,i)=>{const d=km(lat,lon,p.lat,p.lon);if(d<bd){bd=d;b=i}});return{i:b,d:bd}}
@@ -503,10 +505,10 @@ function renderCard(){const s=S.sel,c=$('#card');if(!s){c.hidden=true;$('#listvi
   <div class="acts"><a class="btn pri" href="${gmaps(p.lat,p.lon)}" target="_blank" rel="noopener">Directions</a><button class="btn" data-act="share">Share</button></div>
   <h3>Public land nearby</h3>${nl.map(o=>rowLand(o.i,o.d<0.05?'right here':mi(o.d))).join('')}`}
  else if(s.k==='town'||s.k==='geo'){const t=s.k==='town'?TOWNS[s.id]:s,lat=t.lat,lon=t.lon;
-  const pts=PT.map((x,i)=>({i,d:km(lat,lon,x[0],x[1]),x})).filter(o=>o.x[2]>=2).sort((a,b)=>a.d-b.d).slice(0,5);
+  const all=PT.map((x,i)=>({i,d:km(lat,lon,x[0],x[1]),x}));let pts=all.filter(o=>o.x[2]>=10).sort((a,b)=>a.d-b.d).slice(0,5);if(!pts.length)pts=all.filter(o=>o.x[2]>=2).sort((a,b)=>a.d-b.d).slice(0,5);
   h+=`<div class="kick">${s.k==='town'?esc(IDX.find(e=>e.k==='town'&&e.id===s.id)?.sub||'Place'):'Place'}</div><h2>${esc(t.name)}</h2>${s.sub?`<div class="sub">${esc(s.sub)}</div>`:''}
-  <h3>Closest conifer patches (2 acres or more)</h3>${pts.map(o=>`<button class="mini" data-go="patch:${o.i}"><span><b>${acres(o.x[2])} ac</b> in ${esc(LAND[o.x[4]].properties.name)}</span><span>${mi(o.d)}</span></button>`).join('')}
-  <h3>Closest public land</h3>${nearLands(lat,lon,6).map(o=>rowLand(o.i,(o.d<0.05?'here':mi(o.d))+' · '+fmt(LAND[o.i].properties.conifer_ac||0)+' ac')).join('')}
+  <h3>Nearest good-sized patches (10 acres or more)</h3>${pts.map(o=>`<button class="mini" data-go="patch:${o.i}"><span><b>${acres(o.x[2])} ac</b> in ${esc(LAND[o.x[4]].properties.name)}</span><span>${mi(o.d)}</span></button>`).join('')}
+  <h3>Closest public land</h3>${nearLands(lat,lon,6).map(o=>rowLand(o.i,(o.d<0.05?'here':mi(o.d))+((LAND[o.i].properties.conifer_ac||0)>=1?' · '+fmt(LAND[o.i].properties.conifer_ac)+' ac conifer':''))).join('')}
   <div class="acts"><button class="btn" data-act="share">Share</button></div>`}
  c.innerHTML=h;c.hidden=false;$('#listview').hidden=true;$('#body').scrollTop=0}
 $('#body').addEventListener('click',ev=>{const g=ev.target.closest('[data-go]'),a=ev.target.closest('[data-act]');
@@ -541,7 +543,7 @@ $('#bases').onclick=e=>{const b=e.target.closest('button');if(b)setBase(b.datase
 const TOG=[['patches','Likely conifer patches'],['heat','Conifer heat map'],['land','Public land and names'],['trails','Trails'],['parking','Parking'],['roads','Roads and towns']];
 $('#toggles').innerHTML=TOG.map(([k,t])=>`<label class="tog"><input type="checkbox" data-w="${k}" checked>${t}</label>`).join('');
 $('#toggles').onchange=e=>{const k=e.target.dataset.w;want[k]=e.target.checked;gate();drawLabels()};
-$('#heatop').oninput=e=>{heatTouched=true;heat.setOpacity(e.target.value/100)};
+$('#heatop').oninput=e=>{heatTouched=true;heatBase=e.target.value/100;applyHeat()};
 $('#key').innerHTML=ORDER.map(k=>`<div><span class="s" style="border-color:${CAT[k].hex};background:${CAT[k].hex}33;${k==='other'?'border-style:dashed':''}"></span><span><b>${CAT[k].label}.</b> ${CAT[k].rule}.</span></div>`).join('');
 
 /* ---------- tabs, panel and phone sheet ---------- */
@@ -601,7 +603,7 @@ toast('Loading map…',0);
  const mk=(min,max)=>L.layerGroup(PT.map((p,i)=>[p,i]).filter(([p])=>p[2]>=min&&p[2]<max).map(([p,i])=>{const m=L.circleMarker([p[0],p[1]],{renderer:mainR,radius:3,weight:1.2,color:'#04201b',fillColor:'#00f5d4',fillOpacity:.95,opacity:.9});m.ac=p[2];m.on('click',()=>{hit();select({k:'patch',id:i},{nofly:true})});return m}));
  ly.dotsBig=mk(5,1e9);ly.dotsSmall=mk(0,5);
  const pIcon=L.divIcon({className:'',html:'<div class="pk">P</div>',iconSize:[20,20],iconAnchor:[10,10]});
- ly.parking=L.layerGroup(PARK.map((p,i)=>L.marker([p.lat,p.lon],{icon:pIcon,title:p.name||'Parking',alt:'Parking'}).on('click',()=>{hit();select({k:'park',id:i},{nofly:true})})));
+ ly.parking=L.layerGroup(PARK.map((p,i)=>L.marker([p.lat,p.lon],{icon:pIcon,title:p.name||'Parking',alt:'Parking',keyboard:false}).on('click',()=>{hit();select({k:'park',id:i},{nofly:true})})));
  buildIndex();makeLabels();gate();restyle();drawLabels();renderList();toast('');hashOK=true;
  if(HASH.sel){const s=HASH.sel;const okId=s.k==='land'?LAND[s.id]:s.k==='patch'?PT[s.id]:s.k==='park'?PARK[s.id]:s.k==='town'?TOWNS[s.id]:s.k==='trail'?TRS[s.id]:s.k==='geo'&&isFinite(s.lat)&&isFinite(s.lon);if(okId)select(s,{nofly:!!HASH.z})}
  saveHash();
