@@ -93,7 +93,7 @@ button:focus-visible,input:focus-visible,a:focus-visible,.row:focus-visible{outl
 <li>NY state parks: no one may cut any tree or plant (9 NYCRR 375.1(e)).</li>
 <li>County, city and town land, land trusts and colleges: rules vary and weren't checked. Ask the owner first.</li>
 </ul></details></div>
-<header><h1>Christmas tree finder</h1><p>Evergreens on public land around Cortland, NY, from leaf-off aerial photos and November 2026 satellite imagery</p></header>
+<header><h1>Christmas tree finder</h1><p>Evergreens on public land around Ithaca, NY, from leaf-off aerial photos and November 2026 satellite imagery</p></header>
 <main>
 <div class="mapwrap"><div id="map" aria-label="Map of conifers and public land"></div><div id="status">Loading map data…</div></div>
 <aside>
@@ -114,9 +114,9 @@ button:focus-visible,input:focus-visible,a:focus-visible,.row:focus-visible{outl
 </div>
 <div class="sec notes">
 <h2>How this map was made</h2>
-<p><b>Aerial photos.</b> The sharp background is the New York State aerial photo program (NYS ITS Geospatial Services), about 1 ft per pixel, flown in spring before the leaves come out: spring 2025 for Cortland, Broome, Chenango, Schuyler and Tioga counties, spring 2023 for Tompkins, Cayuga and Seneca, and spring 2022 for Onondaga and Madison. In these leaf-off photos, evergreens are the dark green crowns among gray bare hardwoods. The infrared version makes it easier still: evergreens show red.</p>
+<p><b>Aerial photos.</b> The sharp background is the New York State aerial photo program (NYS ITS Geospatial Services), about 1 ft per pixel, flown in spring before the leaves come out: spring 2025 for Cortland, Broome, Chemung, Chenango, Schuyler and Tioga counties, spring 2023 for Tompkins, Cayuga, Seneca, Steuben and Yates, and spring 2022 for Onondaga and Madison. In these leaf-off photos, evergreens are the dark green crowns among gray bare hardwoods. The infrared version makes it easier still: evergreens show red.</p>
 <p><b>Conifer heat map and patches.</b> Sentinel-2 satellite images from November 8 to December 8, 2026 (mostly the cloud-free November 20), taken after the leaves fell. Evergreens stay green and hold more moisture than bare hardwoods, so pixels inside tree cover that score high on both greenness (NDVI) and moisture (NDMI) are counted as conifer. Tree cover comes from ESA WorldCover 2021. Pixels are 10 m. The outlined patches are groups of at least half an acre of these conifer pixels inside public land. The signal label comes from how strongly the patch scores on average.</p>
-<p><b>Spot checks.</b> The dark-green plantation blocks at Heiberg Memorial Forest, Highland Forest, the Finger Lakes National Forest and Yellow Barn State Forest line up with the brightest areas of the heat map and with the outlined patches.</p>
+<p><b>Spot checks.</b> The dark-green plantation blocks at Heiberg Memorial Forest, Highland Forest, the Finger Lakes National Forest, Yellow Barn, Danby and Sugar Hill State Forests line up with the brightest areas of the heat map and with the outlined patches.</p>
 <p><b>Limits.</b></p>
 <ul>
 <li>It can't tell tree height, so a dense patch may be 60 ft spruce rather than Christmas-tree size. Young stands, edges and openings are the best bets.</li>
@@ -125,7 +125,7 @@ button:focus-visible,input:focus-visible,a:focus-visible,.row:focus-visible{outl
 <li>Steep, shaded slopes and a few cloudy spots (blank areas) can be missed.</li>
 </ul>
 <p><b>Public land, trails and parking</b> come from OpenStreetMap (Overture Maps release of Nov 18, 2026). Boundaries are close but not official. Check the managing agency's map before you go.</p>
-<p class="mute">Pilot area: Cortland County and its neighbors, from the Finger Lakes National Forest east to Lincklaen and from Ithaca north to Tully. A cloudy corner north of the national forest is left out. Data © OpenStreetMap contributors (ODbL) via Overture Maps; contains modified Copernicus Sentinel data 2026; aerial photos from NYS ITS Geospatial Services; ESA WorldCover 2021 (CC BY 4.0).</p>
+<p class="mute">Area: centered on Ithaca, from Seneca Lake east to Lincklaen and from the Pennsylvania line north to Tully. A cloudy corner north of the national forest is left out. Data © OpenStreetMap contributors (ODbL) via Overture Maps; contains modified Copernicus Sentinel data 2026; aerial photos from NYS ITS Geospatial Services; ESA WorldCover 2021 (CC BY 4.0).</p>
 </div>
 </aside>
 </main>
@@ -143,8 +143,8 @@ const ORDER=['national','local','state','statepark','other'];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const st=document.getElementById('status');
 const say=t=>{st.textContent=t;st.style.display=t?'block':'none'};
-const B=L.latLngBounds([42.36,-76.92],[42.905,-75.74]);
-const map=L.map('map',{preferCanvas:true,maxBounds:B.pad(0.5),minZoom:9,maxZoom:18,zoomSnap:0.5}).fitBounds(B);
+const B=L.latLngBounds([42.02,-77.1],[42.905,-75.74]),ITHACA=L.latLngBounds([42.02,-77.1],[42.86,-75.9]);
+const map=L.map('map',{preferCanvas:true,maxBounds:B.pad(0.5),minZoom:9,maxZoom:18,zoomSnap:0.5}).fitBounds(ITHACA);
 map.attributionControl.setPrefix(false);
 const blank='data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 map.createPane('sat').style.zIndex=200;map.createPane('heat').style.zIndex=350;
