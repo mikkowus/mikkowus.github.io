@@ -89,6 +89,8 @@ select,input[type=text],input[type=date],input[type=number],textarea{background:
 #windkey{position:fixed;right:12px;bottom:46px;z-index:900;background:rgba(12,21,18,.85);border:1px solid var(--line);border-radius:10px;padding:6px 8px;font-size:12px;color:var(--tx);display:none;pointer-events:none}
 #windkey .bar{width:180px;height:8px;border-radius:4px;margin:4px 0 2px}#windkey .ticks{display:flex;justify-content:space-between;color:var(--mute)}
 @media (max-width:760px){#windkey{top:12px;bottom:auto;right:12px}}
+.locbtn{width:34px;height:34px;display:flex;align-items:center;justify-content:center;background:#fff;border:0;border-radius:4px;cursor:pointer}.locbtn[aria-busy=true]{opacity:.6}
+.spot{background:#1a2823;border:1px solid var(--line);border-radius:10px;padding:10px;margin:10px 0}.spot .row{display:flex;justify-content:space-between;gap:8px;align-items:center;margin:4px 0}.spot .row span{color:var(--mute);font-size:13px}.spot code{font:500 14px/1.3 ui-monospace,monospace}
 .leaflet-control-scale-line{background:rgba(12,21,18,.7);color:#e9f1ec;border-color:#e9f1ec;font-size:11px}
 .leaflet-control-attribution{background:rgba(12,21,18,.75)!important;color:#b9c9c0!important;font-size:10.5px}
 .leaflet-control-attribution a{color:#b9c9c0}
@@ -165,6 +167,7 @@ const km=m=>m<10?m.toFixed(1):Math.round(m);
 const MON=['J','F','M','A','M','J','J','A','S','O','N','D'];
 const MONL=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const gdir=(la,lo)=>`https://www.google.com/maps/dir/?api=1&destination=${la.toFixed(5)},${lo.toFixed(5)}`;
 const gmaps=(la,lo)=>`https://www.google.com/maps/search/?api=1&query=${la.toFixed(5)},${lo.toFixed(5)}`;
 const strava=(la,lo,z)=>`https://www.strava.com/maps/global-heatmap?sport=WaterSports&style=dark&gColor=blue&gOpacity=100#${Math.max(12,z|0)}/${la.toFixed(5)}/${lo.toFixed(5)}`;
 const usgs=s=>`https://waterdata.usgs.gov/monitoring-location/${encodeURIComponent(s)}/`;
@@ -303,6 +306,52 @@ const WindParticles=L.Layer.extend({
    if(nx<0||ny<0||nx>this._w||ny>this._h)Object.assign(p,this.spawn(false))}
   x.stroke();if(--this._frames>0)this._raf=requestAnimationFrame(()=>this.tick())}});
 const windParticles=new WindParticles();
+// ---------- my location, drive time (OSRM, as on the Paddle Planner), spot tools on launch and pin cards
+let ME=null,meLayer=null;
+function getPos(){return new Promise((ok,no)=>{if(!navigator.geolocation)return no(new Error('This browser has no location'));
+ navigator.geolocation.getCurrentPosition(p=>ok(p),e=>no(new Error(e.code===1?'Location permission was turned off':'Location not found')),{enableHighAccuracy:true,timeout:15000,maximumAge:60000})})}
+async function locateMe(center){const b=document.getElementById('blocate');if(b)b.setAttribute('aria-busy','true');
+ try{const p=await getPos();ME={la:p.coords.latitude,lo:p.coords.longitude,acc:p.coords.accuracy,t:Date.now()};
+  if(meLayer)meLayer.remove();meLayer=L.layerGroup([L.circle([ME.la,ME.lo],{radius:Math.min(ME.acc,2000),pane:'pts',color:'#4aa3ff',weight:1,fillOpacity:.12,interactive:false}),
+   L.circleMarker([ME.la,ME.lo],{radius:7,pane:'pts',color:'#fff',weight:2.5,fillColor:'#2f7df6',fillOpacity:1}).bindTooltip('You are here')]).addTo(map);
+  if(center)map.setView([ME.la,ME.lo],Math.max(map.getZoom(),11));
+  if(detail&&detail.spot)showSpot(detail.spot);return ME}
+ catch(e){toast(e.message);throw e}finally{if(b)b.removeAttribute('aria-busy')}}
+const Locate=L.Control.extend({options:{position:'topleft'},onAdd(){const d=L.DomUtil.create('div','leaflet-bar');
+ d.innerHTML='<button class="locbtn" id="blocate" type="button" title="Go to my location" aria-label="Go to my location"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="#2f7df6"/><circle cx="12" cy="12" r="8" fill="none" stroke="#333" stroke-width="2"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="#333" stroke-width="2"/></svg></button>';
+ L.DomEvent.disableClickPropagation(d);d.querySelector('button').onclick=()=>locateMe(true).catch(()=>{});return d}});
+new Locate().addTo(map);
+const DRIVE=new Map();
+async function driveTo(la,lo){const k=`${ME.la.toFixed(3)},${ME.lo.toFixed(3)}>${la.toFixed(4)},${lo.toFixed(4)}`;if(DRIVE.has(k))return DRIVE.get(k);
+ const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${ME.lo},${ME.la};${lo},${la}?overview=false`);if(!r.ok)throw new Error('route');
+ const j=await r.json();if(j.code!=='Ok'||!j.routes||!j.routes.length)throw new Error('no route');const v={m:j.routes[0].distance,s:j.routes[0].duration};DRIVE.set(k,v);return v}
+const fmtMi=m=>{const mi=m/1609.344;return mi>=10?Math.round(mi)+' mi':mi.toFixed(1)+' mi'};
+const fmtDur=sec=>{const m=Math.round(sec/60);return m<60?m+' min':Math.floor(m/60)+' hr'+(m%60?' '+m%60+' min':'')};
+const crowMi=(a,b,c,d)=>{const R=6371e3,r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
+function windNowTi(){if(!W.d)return 0;let best=0,bd=1e18;W.d.ms.forEach((m,k)=>{const d=Math.abs(m-Date.now());if(d<bd){bd=d;best=k}});return best}
+function windTextTi(lo,la,ti){const w=W.d&&windAt(lo,la,ti);if(!w)return '';const sp=Math.hypot(w.u,w.v),from=(Math.atan2(-w.u,-w.v)*180/Math.PI+360)%360;
+ return `${Math.round(sp*MPH)} mph from the ${COMPASS[Math.round(from/22.5)%16]}, gusts ${Math.round(w.g*MPH)} mph`}
+const SPOT={};
+function spotHtml(sp){const {la,lo}=sp,k=la.toFixed(5)+','+lo.toFixed(5),st=SPOT[k]||{};
+ const wNow=windTextTi(lo,la,windNowTi()),wThen=step>0?windTextTi(lo,la,W.ti):'';
+ let drive;
+ if(!ME)drive=`<button class="btn" id="bdrive">Drive time from me</button>`;
+ else if(st.drive)drive=`<b>${fmtMi(st.drive.m)}, about ${fmtDur(st.drive.s)}</b>`;
+ else if(st.err)drive=`about ${fmtMi(crowMi(ME.la,ME.lo,la,lo))} in a straight line (no road route found)`;
+ else drive='<span>working it out…</span>';
+ return `<div class="spot" id="spot">
+  <div class="row"><code>${k}</code><button class="btn" id="bcopy1">Copy</button></div>
+  <div class="row"><span>Wind now</span><div>${wNow||(W.d?'outside the wind area':'loading…')}</div></div>
+  ${wThen?`<div class="row"><span>Wind at slider time</span><div>${wThen}</div></div>`:''}
+  <div class="row"><span>Drive from you</span><div>${drive}</div></div>
+  <div class="btns"><a class="btn pri" href="${gdir(la,lo)}" target="_blank" rel="noopener">Directions</a><a class="btn" href="${gmaps(la,lo)}" target="_blank" rel="noopener">Google Maps</a><a class="btn" href="${strava(la,lo,14)}" target="_blank" rel="noopener">Strava heatmap here</a></div></div>`}
+async function copyText(t){try{await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}toast('Copied '+t)}
+function showSpot(sp){const el=document.getElementById('spot');if(el&&detail&&detail.spot===sp){el.outerHTML=spotHtml(sp);bindSpot(sp)}}
+function bindSpot(sp){const k=sp.la.toFixed(5)+','+sp.lo.toFixed(5),st=SPOT[k]||(SPOT[k]={});
+ const c=document.getElementById('bcopy1');if(c)c.onclick=()=>copyText(k);
+ const d=document.getElementById('bdrive');if(d)d.onclick=()=>locateMe(false).catch(()=>{});
+ if(!W.d&&!W.loading){W.loading=true;loadWind().then(()=>showSpot(sp))}
+ if(ME&&!st.drive&&!st.err&&!st.busy){st.busy=true;driveTo(sp.la,sp.lo).then(v=>{st.drive=v}).catch(()=>{st.err=1}).finally(()=>{st.busy=false;showSpot(sp)})}}
 function setWind(on){S.wind=on;saveS();
  if(on){windField.addTo(map);windParticles.addTo(map);if(!W.d)loadWind()}else{windField.remove();windParticles.remove()}
  const k=document.getElementById('windkey');if(k)k.style.display=on?'block':'none'}
@@ -475,7 +524,7 @@ let tab='now',detail=null;
 const body=$('#body');
 function setTab(t){tab=t;detail=null;document.querySelectorAll('.tabs [role=tab]').forEach(b=>b.setAttribute('aria-selected',b.id==='tab-'+t));render()}
 function render(){
- if(detail){body.innerHTML=detail();bind();return}
+ if(detail){body.innerHTML=detail();bind();if(detail.spot)bindSpot(detail.spot);return}
  body.innerHTML=({now:renderNow,str:renderStr,mine:renderMine,how:renderHow})[tab]();bind();
 }
 function totals(inViewOnly){const v=view();let g=0,s=0,b=0,h=0,c=0;
@@ -691,16 +740,14 @@ function openStretch(k,piece){
 }
 function nearInfo(la,lo){const i=nearestPiece(la,lo,40);if(i==null)return '';const s=D.stretches[P[i].st];
  return `<h3>Nearest river</h3><button class="it" data-st="${s.k}" data-pc="${i}" style="display:block;width:100%;text-align:left;background:none;border:0;padding:6px 0"><div class="n"><span>${esc(s.name||'Unnamed stream')}</span><em style="color:${PAL[cls[i]][0]}">${P[i].canal?'Deep':fmtIn(depth[i])}</em></div><div class="strip" style="background:${stripCss(s.ids)}"></div></button>`}
-function openLaunch(l){sel=null;redraw();
+function openLaunch(l){sel=null;redraw();const sp={la:l.la,lo:l.lo};
  detail=()=>`<button class="back" id="bback">‹ Back</button><div class="kick">${esc(l.src)} launch</div><h2>${esc(l.n)}</h2>
- <div class="mute">${esc(l.w)}${l.a?' · '+esc(l.a):''}</div>${nearInfo(l.la,l.lo)}
- <div class="btns"><a class="btn" href="${gmaps(l.la,l.lo)}" target="_blank" rel="noopener">Google Maps</a><a class="btn" href="${strava(l.la,l.lo,14)}" target="_blank" rel="noopener">Strava heatmap here</a></div>`;
- render();openSheet()}
-function openPin(i){const p=pins[i];sel=null;redraw();
+ <div class="mute">${esc(l.w)}${l.a?' · '+esc(l.a):''}</div>${spotHtml(sp)}${nearInfo(l.la,l.lo)}`;
+ detail.spot=sp;render();openSheet()}
+function openPin(i){const p=pins[i];sel=null;redraw();const sp={la:p.la,lo:p.lo};
  detail=()=>`<button class="back" id="bback">‹ Back</button><div class="kick">Your pin · only on this device</div><h2>${esc(p.n||'Dropped pin')}</h2>
- <div class="mute">${p.la.toFixed(5)}, ${p.lo.toFixed(5)}</div>${nearInfo(p.la,p.lo)}
- <div class="btns"><a class="btn" href="${gmaps(p.la,p.lo)}" target="_blank" rel="noopener">Google Maps</a><a class="btn" href="${strava(p.la,p.lo,14)}" target="_blank" rel="noopener">Strava heatmap here</a></div>`;
- render();openSheet()}
+ ${spotHtml(sp)}${nearInfo(p.la,p.lo)}`;
+ detail.spot=sp;render();openSheet()}
 function openGauge(gi){const g=gauges[gi],f=gfac[gi];sel=null;redraw();
  detail=()=>`<button class="back" id="bback">‹ Back</button><div class="kick">USGS stream gauge ${esc(g.site)}</div><h2>${esc(title(g.name))}</h2>
  <div class="facts"><div><span>Gauge read</span><b>${fmtQ(g.qobs)}</b></div><div><span>Model said</span><b>${fmtQ(g.qmodel)}</b></div>
