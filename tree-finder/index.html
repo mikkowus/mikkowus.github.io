@@ -9,6 +9,10 @@
 <meta property="og:title" content="Christmas tree finder">
 <meta property="og:description" content="Likely evergreen stands on public land around Ithaca, NY, from leaf-off aerial photos and satellite imagery.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2 7 14h5l-6 8h7l-4 6h14l-4-6h7l-6-8h5z' fill='%2333d17a'/%3E%3Crect x='14' y='27' width='4' height='4' fill='%238a5a2b'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:ital,wght@0,400;0,500;0,600;0,700;1,500;1,600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -104,6 +108,16 @@ input[type=range]{width:100%;accent-color:#00c9ae}
 .leaflet-control-zoom{border:0!important;display:flex;flex-direction:column;gap:6px;box-shadow:none!important}
 .leaflet-control-zoom a:hover,#fab button:hover{background:#22312b!important}
 #fab button.on{color:#4aa3ff!important}
+#fab button.follow{background:#2f7bff!important;color:#fff!important;border-color:#2f7bff!important}
+#where{margin-top:8px;font-size:13.5px;line-height:1.3;display:flex;gap:8px;align-items:center;background:#16231e;border:1px solid var(--line);border-radius:10px;padding:7px 10px}
+#where[hidden]{display:none}
+#where .dot{flex:none}
+#where b{font-weight:600}
+#where .acc{color:var(--mute);white-space:nowrap;margin-left:auto}
+.star{width:22px;height:22px;display:grid;place-items:center;font-size:15px;line-height:1;color:#1a1200;background:var(--sel);border:1.5px solid #1a1200;border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.btn[aria-pressed=true]{background:#3a3214;border-color:var(--sel);color:var(--sel)}
+.where-here{margin:8px 0;padding:8px 10px;border-radius:10px;background:#16231e;border:1px solid var(--line);font-size:14px}
+.leaflet-pane.leaflet-shade-pane{mix-blend-mode:multiply}
 #fab .lay{display:none}
 .leaflet-control-scale-line{background:rgba(12,21,18,.7);color:#e9f1ec;border-color:#e9f1ec;font-size:11px}
 .leaflet-control-attribution{background:rgba(12,21,18,.75)!important;color:#b9c9c0!important;font-size:10.5px}
@@ -160,6 +174,7 @@ input[type=range]{width:100%;accent-color:#00c9ae}
    <input id="q" type="search" placeholder="Search forests, towns, trails" autocomplete="off" spellcheck="false" role="combobox" aria-label="Search forests, towns and trails" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list">
    <button id="qx" type="button" aria-label="Clear search">×</button><kbd title="Press / to search">/</kbd></div>
   <ul id="sugg" role="listbox" aria-label="Search results" hidden></ul>
+  <div id="where" role="status" aria-live="polite" hidden></div>
  </div>
  <aside id="panel" aria-label="Places and map settings">
   <div class="grab" aria-hidden="true"><span></span></div>
@@ -210,8 +225,10 @@ input[type=range]{width:100%;accent-color:#00c9ae}
      <li>Steep, shaded slopes and a few cloudy spots (blank areas) can be missed.</li>
     </ul>
     <p><b>Public land, trails and parking</b> come from OpenStreetMap (Overture Maps release of Nov 18, 2026). Boundaries are close but not official. Check the managing agency's map before you go.</p>
+    <p><b>In the woods.</b> Tap the location button to follow your position. The box under the search says whether you are on mapped public land. Tap it again to recenter, and once more to stop. Once you have opened the map, the satellite view, heat map and places you have looked at should keep working with no cell signal. On a phone you can add the page to your home screen.</p>
+    <p><b>Saving spots.</b> Right-click the map, or press and hold on a phone, to drop a pin and see what is there. Tap Save on any place, patch or pin to keep it in the Saved list. Saved spots stay in this browser on this device.</p>
     <p><b>Tips.</b> Press <kbd>/</kbd> to search. Search understands short forms like "sf" for state forest and "wma" for wildlife management area, and you can paste coordinates like 42.44, -76.50. The address bar keeps your view and the place you picked, so you can share a link.</p>
-    <p class="mute">Area: centered on Ithaca, from Seneca Lake east to Lincklaen and from the Pennsylvania line north to Tully. A cloudy corner north of the national forest is left out. Data © OpenStreetMap contributors (ODbL) via Overture Maps; contains modified Copernicus Sentinel data 2026; aerial photos from NYS ITS Geospatial Services; topographic map from USGS The National Map; ESA WorldCover 2021 (CC BY 4.0). Place search beyond the map's own list uses OpenStreetMap Nominatim.</p>
+    <p class="mute">Area: centered on Ithaca, from Seneca Lake east to Lincklaen and from the Pennsylvania line north to Tully. A cloudy corner north of the national forest is left out. Data © OpenStreetMap contributors (ODbL) via Overture Maps; contains modified Copernicus Sentinel data 2026; aerial photos from NYS ITS Geospatial Services; topographic map and hill shading from USGS The National Map; ESA WorldCover 2021 (CC BY 4.0). Place search beyond the map's own list uses OpenStreetMap Nominatim.</p>
    </section>
   </div>
  </aside>
@@ -234,6 +251,7 @@ const CAT={
 };
 const ORDER=['national','local','state','statepark','other'];
 const SIG=['Weak signal','Good signal','Strong signal'];
+const hover=matchMedia('(hover:hover) and (pointer:fine)').matches;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const phone=()=>matchMedia('(max-width:760px)').matches;
@@ -255,7 +273,7 @@ L.control.zoom({position:'topright'}).addTo(map);
 L.control.scale({position:'bottomright',metric:false,maxWidth:110}).addTo(map);
 const blank='data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 const pane=(n,z,pe)=>{const p=map.createPane(n);p.style.zIndex=z;if(!pe)p.style.pointerEvents='none';return p};
-pane('sat',200);const nysPane=pane('nys',210);pane('heat',350);pane('roadP',380);pane('hl',440);const labPane=pane('lab',450);labPane.id='lab-pane';
+pane('sat',200);const nysPane=pane('nys',210);pane('shade',215);pane('heat',350);pane('roadP',380);pane('hl',440);const labPane=pane('lab',450);labPane.id='lab-pane';
 const roadR=L.canvas({pane:'roadP',padding:.4}),mainR=L.canvas({padding:.4,tolerance:matchMedia('(pointer:coarse)').matches?7:3}),hlR=L.svg({pane:'hl',padding:.4});
 // Tiles ship packed in bundle files (tp/{layer}-{z}-{x/k}-{y/k}.json, k=4 at z12+, 64 below), each a map of "x/y" to base64 WebP.
 const TP={};
@@ -278,6 +296,8 @@ const nys=svc=>new NYS('',{svc,pane:'nys',bounds:B.pad(0.3),minZoom:9,maxZoom:18
 // The state's photo service paints grey outside New York. The state line here is the 42nd parallel, so clip the photos there.
 function clipNys(z,c){const y=(z==null?map.latLngToLayerPoint([42.003,-76.5]):map._latLngToNewLayerPoint(L.latLng(42.003,-76.5),z,c)).y;nysPane.style.clipPath=`polygon(-1000000px -1000000px,1000000px -1000000px,1000000px ${y}px,-1000000px ${y}px)`}
 map.on('zoomanim',e=>clipNys(e.zoom,e.center));map.on('viewreset zoomend',()=>clipNys());map.whenReady(()=>clipNys());
+// Hill shading from USGS The National Map, multiplied over the background so slopes and valleys stand out.
+const shade=L.tileLayer('https://basemap.nationalmap.gov/arcgis/rest/services/USGSShadedReliefOnly/MapServer/tile/{z}/{y}/{x}',{pane:'shade',opacity:.55,maxZoom:18,maxNativeZoom:16,bounds:B.pad(.3),attribution:'USGS The National Map'});
 const BASES={
  aerial:{name:'NY aerial, 1 ft',layer:null,light:false},
  cir:{name:'Infrared',layer:null,light:false},
@@ -305,7 +325,7 @@ probe(BASES.street.thumb,()=>{BASES.street.ok=true;if(HASH.b==='street'&&!userBa
 
 /* ---------- state ---------- */
 const S={cat:'all',sort:'con',tab:'places',sel:null,origin:null,originName:''};
-const want={patches:true,heat:true,land:true,trails:true,parking:true,roads:true};
+const want={patches:true,heat:true,land:true,trails:true,parking:true,roads:true,shade:false,saved:true};
 let LAND=[],LANDL=[],PT=[],PARK=[],TOWNS=[],TRS=[],IDX=[];
 const ly={};let hl=null,pinM=null,meM=null;
 
@@ -340,7 +360,7 @@ function restyle(){const z=map.getZoom();
 let PMK=[];function cullPark(){const l=ly.parking;if(!l||!map.hasLayer(l))return;const b=map.getBounds().pad(.3);for(const m of PMK){const i=b.contains(m.getLatLng());if(i&&!l.hasLayer(m))l.addLayer(m);else if(!i&&l.hasLayer(m))l.removeLayer(m)}}
 const show=(l,on)=>{if(!l)return;on?(!map.hasLayer(l)&&map.addLayer(l)):(map.hasLayer(l)&&map.removeLayer(l))};
 function gate(){const z=map.getZoom(),w=want;
- show(heat,w.heat);
+ show(heat,w.heat);show(shade,w.shade);show(ly.saved,w.saved);
  if(ly.land){const was=map.hasLayer(ly.land);show(ly.case,w.land);show(ly.land,w.land);if(!was&&w.land){ly.land.bringToBack();ly.case.bringToBack()}}
  show(ly.roads,w.roads&&!light());
  if(w.roads&&!light()&&z>=12.5)need('roads_minor');show(ly.minor,w.roads&&!light()&&z>=12.5);
@@ -356,7 +376,7 @@ let hitAt=0;const hit=()=>hitAt=Date.now();
 const build={
  roads_minor(d){ly.minor=L.geoJSON(d,{style:roadStyle,interactive:false})},
  trails(d){ly.trailF=d.features;ly.trails=L.geoJSON(d,{style:trailStyle,onEachFeature:(f,l)=>{l.on('click',e=>{hit();select({k:'trail',id:trailEntry(f,e.latlng)})});if(!phone())l.bindTooltip(()=>esc(f.properties.name||TK[f.properties.k]||'Trail'),{sticky:true})}})},
- patchpoly(d){ly.polyF=d.features;ly.poly=L.geoJSON(d,{style:polyStyle,onEachFeature:(f,l)=>l.on('click',()=>{hit();select({k:'patch',id:f.properties.i})})})}
+ patchpoly(d){ly.polyF=d.features;ly.poly=L.geoJSON(d,{style:polyStyle,onEachFeature:(f,l)=>{l.on('click',()=>{hit();select({k:'patch',id:f.properties.i})});if(hover)l.bindTooltip(()=>patchTip(f.properties.i),{sticky:true,direction:'top',offset:[0,-8]})}})}
 };
 const TK={track:'Forest road or track',path:'Trail',footway:'Footpath',bridleway:'Horse trail',cycleway:'Bike path'};
 function trailEntry(f,ll){const n=f.properties.name;if(!n)return 't:'+ly.trailF.indexOf(f);
@@ -444,6 +464,24 @@ document.addEventListener('click',ev=>{if(!ev.target.closest('#top'))$('#sugg').
 document.addEventListener('keydown',ev=>{if(ev.key==='/'&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){ev.preventDefault();$('#q').focus();$('#q').select()}
  else if(ev.key==='Escape'&&document.activeElement!==$('#q')&&S.sel)clearSel()});
 
+const patchTip=i=>{const x=PT[i];return `<b>${acres(x[2])} acres</b> of likely evergreens<br><span style="color:var(--mute)">${esc(SIG[x[3]])} · parking ${mi(x[5])}</span>`};
+/* ---------- saved spots (kept in this browser) ---------- */
+const SV={get(){try{const a=JSON.parse(localStorage.getItem('tf-saved')||'[]');return Array.isArray(a)?a.filter(o=>o&&o.sel&&isFinite(o.lat)&&isFinite(o.lon)):[]}catch(e){return[]}},set(a){try{localStorage.setItem('tf-saved',JSON.stringify(a))}catch(e){toast('This browser would not save it')}}};
+const selKey=s=>s.k==='geo'?`geo:${(+s.lat).toFixed(5)},${(+s.lon).toFixed(5)}`:`${s.k}:${s.id}`;
+function selInfo(s){
+ if(s.k==='land'){const p=LAND[s.id].properties;return{name:p.name,sub:CAT[p.cat].label,lat:p.ly,lon:p.lx}}
+ if(s.k==='patch'){const x=PT[s.id];return{name:`${acres(x[2])} acre conifer patch`,sub:'in '+LAND[x[4]].properties.name,lat:x[0],lon:x[1]}}
+ if(s.k==='park'){const p=PARK[s.id],l=nearLands(p.lat,p.lon,1)[0];return{name:p.name||'Parking area',sub:l?'by '+LAND[l.i].properties.name:'Parking',lat:p.lat,lon:p.lon}}
+ if(s.k==='town'){const t=TOWNS[s.id];return{name:t.name,sub:'Town',lat:t.lat,lon:t.lon}}
+ if(s.k==='trail'&&typeof s.id==='number'){const t=TRS[s.id];return{name:t.name,sub:TK[t.kind]||'Trail',lat:(t.s+t.n)/2,lon:(t.w+t.e)/2}}
+ if(s.k==='geo'){const t=nearTown(s.lat,s.lon);return{name:s.name&&s.name!=='Dropped pin'?s.name:'Pin'+(t?' near '+t.name:''),sub:`${(+s.lat).toFixed(5)}, ${(+s.lon).toFixed(5)}`,lat:+s.lat,lon:+s.lon}}
+ return null}
+const isSaved=s=>!!s&&SV.get().some(o=>o.key===selKey(s));
+function toggleSave(){const s=S.sel;if(!s)return;const a=SV.get(),k=selKey(s),j=a.findIndex(o=>o.key===k);
+ if(j>=0){a.splice(j,1);toast('Removed from saved')}else{const inf=selInfo(s);if(!inf)return;const sel=s.k==='geo'?{k:'geo',lat:+(+s.lat).toFixed(5),lon:+(+s.lon).toFixed(5),name:inf.name}:{k:s.k,id:s.id};a.unshift(Object.assign({key:k,sel,t:Date.now()},inf));toast('Saved. Find it under Saved in the list.')}
+ SV.set(a);drawSaved();buildChips();renderCard()}
+const starIcon=L.divIcon({className:'',html:'<div class="star">★</div>',iconSize:[22,22],iconAnchor:[11,11]});
+function drawSaved(){if(!ly.saved)ly.saved=L.layerGroup();ly.saved.clearLayers();for(const o of SV.get()){const m=L.marker([o.lat,o.lon],{icon:starIcon,title:o.name,alt:'Saved spot',keyboard:false,zIndexOffset:500});m.on('click',()=>{hit();select(o.sel,{nofly:true})});ly.saved.addLayer(m)}gate()}
 /* ---------- selection and cards ---------- */
 const hlStyle={color:'#ffd166',weight:4,opacity:1,fill:false,renderer:hlR,interactive:false},hlCase={color:'#1a1200',weight:8,opacity:.7,fill:false,renderer:hlR,interactive:false};
 function highlight(s){if(hl)map.removeLayer(hl);hl=null;const g=[];
@@ -459,7 +497,7 @@ function trailFeatures(id){if(typeof id==='string'&&id.startsWith('t:'))return[l
 function select(s,o={}){S.sel=s;if(pinM){map.removeLayer(pinM);pinM=null}
  if(phone()&&SHEET.cur==='peek')setSheet('half');
  if(s.k==='town'){const t=TOWNS[s.id];pinM=L.marker([t.lat,t.lon],{icon:L.divIcon({className:'',html:'<div class="pin"></div>',iconSize:[26,26],iconAnchor:[13,26]}),keyboard:false,interactive:false}).addTo(map);S.origin=[t.lat,t.lon];S.originName=t.name;S.sort='near';if(!o.nofly)goTo(L.latLng(t.lat,t.lon),11.5)}
- if(s.k==='geo'){pinM=L.marker([s.lat,s.lon],{icon:L.divIcon({className:'',html:'<div class="pin"></div>',iconSize:[26,26],iconAnchor:[13,26]}),keyboard:false,interactive:false}).addTo(map);S.origin=[s.lat,s.lon];S.originName=s.name;
+ if(s.k==='geo'){pinM=L.marker([s.lat,s.lon],{icon:L.divIcon({className:'',html:'<div class="pin"></div>',iconSize:[26,26],iconAnchor:[13,26]}),keyboard:false,interactive:false}).addTo(map);S.origin=[s.lat,s.lon];S.originName=s.k==='geo'&&(s.name==='Dropped pin'||/^-?\d+\.\d+, -?\d+\.\d+$/.test(s.name||''))?'your pin':s.name;
   if(!o.nofly){if(s.bb&&Math.abs(s.bb[1]-s.bb[0])>.01)go(L.latLngBounds([s.bb[0],s.bb[2]],[s.bb[1],s.bb[3]]),14);else goTo(L.latLng(s.lat,s.lon),14)}}
  if(s.k==='land'&&!o.nofly){const b=LAND[s.id].properties.bb;go(L.latLngBounds([b[1],b[0]],[b[3],b[2]]),14)}
  if(s.k==='patch'&&!o.nofly){const p=PT[s.id];goTo(L.latLng(p[0],p[1]),p[2]>40?13.5:14.5)}
@@ -479,6 +517,8 @@ function edgeKm(i,lat,lon){const cx=Math.cos(lat*Math.PI/180);let best=1e18;for(
 const landKm=(i,lat,lon)=>inside(i,lat,lon)?0:edgeKm(i,lat,lon);
 function inLand(i,lat,lon,tol){return landKm(i,lat,lon)<=tol}
 const rowLand=(i,right)=>{const p=LAND[i].properties;return `<button class="mini" data-go="land:${i}"><span><span class="dot" style="border-color:${CAT[p.cat].hex};margin-right:7px"></span>${esc(p.name)}</span><span>${right}</span></button>`};
+const saveBtn=()=>{const on=isSaved(S.sel);return `<button class="btn" data-act="save" aria-pressed="${on}">${on?'★ Saved':'☆ Save'}</button>`};
+function landAt(lat,lon){let best=null,ba=1e18;LAND.forEach((f,i)=>{const b=f.properties.bb;if(lat<b[1]||lat>b[3]||lon<b[0]||lon>b[2])return;if(inside(i,lat,lon)&&f.properties.ha<ba){ba=f.properties.ha;best=i}});return best}
 function renderCard(){const s=S.sel,c=$('#card');if(!s){c.hidden=true;$('#listview').hidden=false;return}
  let h=`<button class="back" type="button" data-act="back">‹ All places</button>`;
  if(s.k==='land'){const p=LAND[s.id].properties,cat=CAT[p.cat],ac=p.ha*2.471,pk=landParking(s.id),dest=pk.length?PARK[pk[0].j]:{lat:p.ly,lon:p.lx};
@@ -486,7 +526,7 @@ function renderCard(){const s=S.sel,c=$('#card');if(!s){c.hidden=true;$('#listvi
   h+=`<div class="kick"><span class="dot" style="border-color:${cat.hex}"></span>${esc(cat.label)}</div><h2>${esc(p.name)}</h2><div class="sub">${esc(p.type)}${p.op?' · '+esc(p.op):''}</div>
   <div class="rule ${cat.cls}">${esc(cat.rule)}${cat.link?`<div style="font-weight:500;margin-top:3px"><a href="${cat.link[1]}" target="_blank" rel="noopener">${esc(cat.link[0])}</a></div>`:''}</div>
   <div class="stats"><div><b>${fmt(p.conifer_ac||0)}</b><span>acres of conifer</span></div><div><b>${p.conifer_pct||0}%</b><span>of the land</span></div><div><b>${fmt(ac)}</b><span>acres in all</span></div></div>
-  <div class="acts"><a class="btn pri" href="${gmaps(dest.lat,dest.lon)}" target="_blank" rel="noopener">Directions${pk.length?' to parking':''}</a><button class="btn" data-act="zoom">Zoom to</button><button class="btn" data-act="share">Share</button></div>
+  <div class="acts"><a class="btn pri" href="${gmaps(dest.lat,dest.lon)}" target="_blank" rel="noopener">Directions${pk.length?' to parking':''}</a><button class="btn" data-act="zoom">Zoom to</button>${saveBtn()}<button class="btn" data-act="share">Share</button></div>
   ${pts.length?`<h3>Biggest conifer patches here</h3>`+pts.slice(0,6).map(([x,i])=>`<button class="mini" data-go="patch:${i}"><span><b>${acres(x[2])} acres</b> · ${SIG[x[3]].toLowerCase()}</span><span>parking ${mi(x[5])}</span></button>`).join('')+(pts.length>6?`<div class="mute" style="margin-top:6px">${pts.length} patches in all. Zoom in to see them as outlines.</div>`:''):`<p class="mute">No conifer patches of half an acre or more were found here.</p>`}
   <h3>Parking</h3>${pk.length?pk.slice(0,5).map(({j,d})=>`<button class="mini" data-go="park:${j}"><span>${esc(PARK[j].name||'Parking area')}</span><span>${mi(d)} from the middle</span></button>`).join(''):'<p class="mute">No parking is mapped here. Look for pull-offs along the road.</p>'}`}
  else if(s.k==='patch'){const x=PT[s.id],lp=LAND[x[4]].properties,cat=CAT[lp.cat];
@@ -494,42 +534,52 @@ function renderCard(){const s=S.sel,c=$('#card');if(!s){c.hidden=true;$('#listvi
   <div class="sub">${SIG[x[3]]} · in <a href="#" data-go="land:${x[4]}">${esc(lp.name)}</a></div>
   <div class="rule ${cat.cls}">${esc(cat.rule)}</div>
   <div>Nearest mapped parking: <b>${mi(x[5])}</b> in a straight line.</div>
-  <div class="acts"><a class="btn pri" href="${gmaps(x[6],x[7])}" target="_blank" rel="noopener">Directions to parking</a><a class="btn" href="${gmaps(x[0],x[1])}" target="_blank" rel="noopener">To this spot</a><button class="btn" data-act="share">Share</button></div>
+  <div class="acts"><a class="btn pri" href="${gmaps(x[6],x[7])}" target="_blank" rel="noopener">Directions to parking</a><a class="btn" href="${gmaps(x[0],x[1])}" target="_blank" rel="noopener">To this spot</a>${saveBtn()}<button class="btn" data-act="share">Share</button></div>
   <div class="coords">${x[0].toFixed(5)}, ${x[1].toFixed(5)}</div>
   <p class="mute">Switch the background to <a href="#" data-act="base:cir">Infrared</a> to check: evergreens show red there.</p>`}
  else if(s.k==='trail'){const t=typeof s.id==='number'?TRS[s.id]:null,f=t?null:ly.trailF[+String(s.id).slice(2)];
   const kind=TK[t?t.kind:f.properties.k]||'Trail',ll=t?[(t.s+t.n)/2,(t.w+t.e)/2]:(()=>{const c=L.geoJSON(f).getBounds().getCenter();return[c.lat,c.lng]})();
   const pk=nearPark(ll[0],ll[1]),nl=nearLands(ll[0],ll[1],3);
   h+=`<div class="kick">${esc(kind)}</div><h2>${esc(t?t.name:kind)}</h2>${t?`<div class="sub">About ${t.mi} mi mapped here</div>`:''}
-  <div class="acts">${pk.i>=0?`<a class="btn pri" href="${gmaps(PARK[pk.i].lat,PARK[pk.i].lon)}" target="_blank" rel="noopener">Directions to parking</a>`:''}<button class="btn" data-act="zoom">Zoom to</button><button class="btn" data-act="share">Share</button></div>
+  <div class="acts">${pk.i>=0?`<a class="btn pri" href="${gmaps(PARK[pk.i].lat,PARK[pk.i].lon)}" target="_blank" rel="noopener">Directions to parking</a>`:''}<button class="btn" data-act="zoom">Zoom to</button>${typeof s.id==='number'?saveBtn():''}<button class="btn" data-act="share">Share</button></div>
   ${pk.i>=0?`<div class="mute">Nearest mapped parking is ${mi(pk.d)} from the middle of the trail.</div>`:''}<h3>Public land nearby</h3>${nl.map(o=>rowLand(o.i,o.d<0.05?'on the trail':mi(o.d))).join('')}`}
  else if(s.k==='park'){const p=PARK[s.id],nl=nearLands(p.lat,p.lon,4);
   h+=`<div class="kick"><span class="pk" style="width:18px;height:18px;line-height:18px;font-size:11px">P</span>Parking</div><h2>${esc(p.name||'Parking area')}</h2>
-  <div class="acts"><a class="btn pri" href="${gmaps(p.lat,p.lon)}" target="_blank" rel="noopener">Directions</a><button class="btn" data-act="share">Share</button></div>
+  <div class="acts"><a class="btn pri" href="${gmaps(p.lat,p.lon)}" target="_blank" rel="noopener">Directions</a>${saveBtn()}<button class="btn" data-act="share">Share</button></div>
   <h3>Public land nearby</h3>${nl.map(o=>rowLand(o.i,o.d<0.05?'right here':mi(o.d))).join('')}`}
  else if(s.k==='town'||s.k==='geo'){const t=s.k==='town'?TOWNS[s.id]:s,lat=t.lat,lon=t.lon;
   const all=PT.map((x,i)=>({i,d:km(lat,lon,x[0],x[1]),x}));let pts=all.filter(o=>o.x[2]>=10).sort((a,b)=>a.d-b.d).slice(0,5);if(!pts.length)pts=all.filter(o=>o.x[2]>=2).sort((a,b)=>a.d-b.d).slice(0,5);
-  h+=`<div class="kick">${s.k==='town'?esc(IDX.find(e=>e.k==='town'&&e.id===s.id)?.sub||'Place'):'Place'}</div><h2>${esc(t.name)}</h2>${s.sub?`<div class="sub">${esc(s.sub)}</div>`:''}
+  const isPin=s.k==='geo'&&(s.name==='Dropped pin'||/^-?\d+\.\d+, -?\d+\.\d+$/.test(s.name||'')),hereL=s.k==='geo'?landAt(lat,lon):null,nt=isPin?nearTown(lat,lon):null;
+  h+=`<div class="kick">${s.k==='town'?esc(IDX.find(e=>e.k==='town'&&e.id===s.id)?.sub||'Place'):isPin?'Dropped pin':'Place'}</div><h2>${esc(isPin?(nt?'Near '+nt.name:'Dropped pin'):t.name)}</h2>${s.sub?`<div class="sub">${esc(s.sub)}</div>`:''}
+  ${s.k==='geo'?`<div class="where-here">${hereL!=null?`<span class="dot" style="border-color:${CAT[LAND[hereL].properties.cat].hex};margin-right:7px"></span>On <a href="#" data-go="land:${hereL}">${esc(LAND[hereL].properties.name)}</a>. ${esc(CAT[LAND[hereL].properties.cat].rule)}.`:'Not on mapped public land.'}</div>
+  <div class="acts"><a class="btn pri" href="${gmaps(lat,lon)}" target="_blank" rel="noopener">Directions here</a>${saveBtn()}<button class="btn" data-act="share">Share</button></div>
+  <div class="coords">${(+lat).toFixed(5)}, ${(+lon).toFixed(5)} · <a href="#" data-act="copyll">Copy</a></div>`:''}
   <h3>Nearest good-sized patches (10 acres or more)</h3>${pts.map(o=>`<button class="mini" data-go="patch:${o.i}"><span><b>${acres(o.x[2])} ac</b> in ${esc(LAND[o.x[4]].properties.name)}</span><span>${mi(o.d)}</span></button>`).join('')}
   <h3>Closest public land</h3>${nearLands(lat,lon,6).map(o=>rowLand(o.i,(o.d<0.05?'here':mi(o.d))+((LAND[o.i].properties.conifer_ac||0)>=1?' · '+fmt(LAND[o.i].properties.conifer_ac)+' ac conifer':''))).join('')}
-  <div class="acts"><button class="btn" data-act="share">Share</button></div>`}
+  ${s.k==='town'?`<div class="acts">${saveBtn()}<button class="btn" data-act="share">Share</button></div>`:''}`}
  c.innerHTML=h;c.hidden=false;$('#listview').hidden=true;$('#body').scrollTop=0}
-$('#body').addEventListener('click',ev=>{const g=ev.target.closest('[data-go]'),a=ev.target.closest('[data-act]');
+$('#body').addEventListener('click',ev=>{const g=ev.target.closest('[data-go]'),a=ev.target.closest('[data-act]'),sv=ev.target.closest('[data-sv]');
+ if(sv){const o=SV.get().find(x=>x.key===sv.dataset.sv);if(o)select(o.sel);return}
  if(g){ev.preventDefault();const [k,id]=g.dataset.go.split(':');select({k,id:+id});return}
  if(!a)return;const act=a.dataset.act;
  if(act==='back'){clearSel()}
  else if(act==='zoom'){const s=S.sel;select(s)}
  else if(act==='share'){share()}
+ else if(act==='save'){toggleSave()}
+ else if(act==='copyll'){ev.preventDefault();const s=S.sel,t=`${(+s.lat).toFixed(5)}, ${(+s.lon).toFixed(5)}`;navigator.clipboard?.writeText(t).then(()=>toast('Copied '+t),()=>prompt('Copy',t))}
  else if(act.startsWith('base:')){ev.preventDefault();setBase(act.slice(5),true)}});
 async function share(){saveHash();const url=location.href,h=S.sel&&$('#card h2'),title=h?h.textContent+' · Christmas tree finder':document.title;
  try{if(navigator.share&&phone()){await navigator.share({title,url});return}await navigator.clipboard.writeText(url);toast('Link copied')}catch(e){if(e&&e.name==='AbortError')return;prompt('Copy this link',url)}}
 
 /* ---------- places list ---------- */
 const CHIPS=[['all','All'],['national','Permit cutting'],['state','State forests and parks'],['local','County and town'],['other','Conservation land']];
-function buildChips(){const el=$('#chips');el.innerHTML=CHIPS.map(([k,t])=>`<button type="button" data-k="${k}" aria-pressed="${S.cat===k}">${t}</button>`).join('')}
+function buildChips(){const n=SV.get().length;if(!n&&S.cat==='saved')S.cat='all';const el=$('#chips');el.innerHTML=(n?[['saved',`★ Saved (${n})`]]:[]).concat(CHIPS).map(([k,t])=>`<button type="button" data-k="${k}" aria-pressed="${S.cat===k}">${t}</button>`).join('')}
 $('#chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.cat=b.dataset.k;buildChips();renderList()};
 $('#sort').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.sort=b.dataset.s;if(S.sort==='near'&&!S.origin){S.originName=''}renderList()};
-function renderList(){$('#sort').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===S.sort));
+function renderList(){$('#sort').querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.s===S.sort);if(b.dataset.s==='con')b.textContent=S.cat==='saved'?'Newest':'Most conifers'});
+ if(S.cat==='saved'){let org=S.origin;if(!org){const c=viewCenter();org=[c.lat,c.lng]}const a=SV.get().map(o=>Object.assign({d:km(org[0],org[1],o.lat,o.lon)},o));if(S.sort==='near')a.sort((x,y)=>x.d-y.d);
+  $('#count').textContent=`${a.length} saved spot${a.length===1?'':'s'}`+(S.sort==='near'?(S.origin?` near ${S.originName||'you'}`:' near the map center'):'');
+  $('#list').innerHTML=a.map(o=>`<button class="row" type="button" data-sv="${esc(o.key)}"><span class="n">★ ${esc(o.name)}</span><span class="a"></span><span class="t">${esc(o.sub||'')}</span><span class="d">${mi(o.d)}</span></button>`).join('')||'<p class="mute">Nothing saved yet.</p>';return}
  let rows=LAND.map((f,i)=>({f,i})).filter(o=>S.cat==='all'||o.f.properties.cat===S.cat||(S.cat==='state'&&o.f.properties.cat==='statepark'));
  let org=S.origin;if(S.sort==='near'&&!org){const c=viewCenter();org=[c.lat,c.lng]}
  rows.forEach(o=>{const b=o.f.properties.bb;o.d=org?km(org[0],org[1],Math.min(Math.max(org[0],b[1]),b[3]),Math.min(Math.max(org[1],b[0]),b[2])):0});
@@ -543,8 +593,8 @@ let listT;map.on('moveend',()=>{if(S.sort==='near'&&!S.origin&&!S.sel){clearTime
 /* ---------- map tab ---------- */
 function buildBases(){$('#bases').innerHTML=Object.entries(BASES).filter(([,b])=>b.ok).map(([k,b])=>`<button type="button" data-b="${k}" aria-pressed="${base===k}"><span class="th" style="${b.thumb?`background-image:url('${b.thumb}')`:'background:linear-gradient(135deg,#2c3a2c,#4d5a3e 40%,#22402f)'}"></span>${b.name}</button>`).join('')}
 $('#bases').onclick=e=>{const b=e.target.closest('button');if(b)setBase(b.dataset.b,true)};
-const TOG=[['patches','Likely conifer patches'],['heat','Conifer heat map'],['land','Public land and names'],['trails','Trails'],['parking','Parking'],['roads','Roads and towns']];
-$('#toggles').innerHTML=TOG.map(([k,t])=>`<label class="tog"><input type="checkbox" data-w="${k}" checked>${t}</label>`).join('');
+const TOG=[['patches','Likely conifer patches'],['heat','Conifer heat map'],['land','Public land and names'],['trails','Trails'],['parking','Parking'],['roads','Roads and towns'],['saved','Your saved spots'],['shade','Hill shading']];
+$('#toggles').innerHTML=TOG.map(([k,t])=>`<label class="tog"><input type="checkbox" data-w="${k}"${want[k]?' checked':''}>${t}</label>`).join('');
 $('#toggles').onchange=e=>{const k=e.target.dataset.w;want[k]=e.target.checked;gate();drawLabels()};
 $('#heatop').oninput=e=>{heatTouched=true;heatBase=e.target.value/100;applyHeat()};
 $('#key').innerHTML=ORDER.map(k=>`<div><span class="s" style="border-color:${CAT[k].hex};background:${CAT[k].hex}33;${k==='other'?'border-style:dashed':''}"></span><span><b>${CAT[k].label}.</b> ${CAT[k].rule}.</span></div>`).join('');
@@ -573,24 +623,56 @@ addEventListener('resize',()=>{setSheet();map.invalidateSize()});
 
 /* ---------- location and home ---------- */
 $('#b-home').onclick=()=>go(ITHACA,12);
-$('#b-loc').onclick=()=>{if(!navigator.geolocation){toast('Your browser does not share location');return}
- toast('Finding you…',0);let done=false;const fail=m=>{if(done)return;done=true;toast(m)};setTimeout(()=>fail('Could not find your location. Check that location is allowed for this page.'),20000);
- navigator.geolocation.getCurrentPosition(p=>{if(done)return;done=true;const la=p.coords.latitude,lo=p.coords.longitude;toast('');
-  if(meM)map.removeLayer(meM);meM=L.marker([la,lo],{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[18,18]}),keyboard:false,interactive:false,zIndexOffset:1000}).addTo(map);
-  $('#b-loc').classList.add('on');S.origin=[la,lo];S.originName='you';S.sort='near';
-  if(B.pad(0.2).contains([la,lo]))goTo(L.latLng(la,lo),12);else toast('You are outside the mapped area. Places are sorted by distance from you.',4000);
-  if(S.sel)clearSel();else renderList();setTab('places');if(phone()&&SHEET.cur==='peek')setSheet('half')},
-  e=>fail(e.code===1?'Location is turned off for this page':'Could not find your location'),{enableHighAccuracy:true,timeout:12000,maximumAge:60000})};
+let watchId=null,accC=null,follow=false,firstFix=true,lastFix=null;let listAt=null;
+function relist(){const l=$('#list');let sc=l.parentElement;while(sc&&sc!==document.body&&sc.scrollHeight<=sc.clientHeight)sc=sc.parentElement;const t=sc?sc.scrollTop:0;renderList();if(sc)sc.scrollTop=t}
+const locBtn=(lab)=>{$('#b-loc').setAttribute('aria-label',lab);$('#b-loc').title=lab};
+function stopTrack(){if(watchId!=null)navigator.geolocation.clearWatch(watchId);watchId=null;follow=false;lastFix=null;
+ if(meM){map.removeLayer(meM);meM=null}if(accC){map.removeLayer(accC);accC=null}
+ $('#b-loc').classList.remove('on','follow');locBtn('Show my location');$('#where').hidden=true;if(S.originName==='you'){S.originName='your last spot';if(S.sort==='near'&&!S.sel)relist()}listAt=null;setTimeout(()=>{sizes();setSheet()},0)}
+function setFollow(on){follow=on;$('#b-loc').classList.toggle('follow',on);locBtn(on?'Stop showing my location':'Center on my location')}
+function panToMe(ll,z){const p=pad(),off=p.paddingTopLeft.subtract(p.paddingBottomRight).divideBy(2),zz=z??map.getZoom(),c=map.unproject(map.project(ll,zz).subtract(off),zz);
+ if(z!=null&&!calm)map.flyTo(c,zz,{duration:.7});else map.panTo(c,{animate:!calm,duration:.5})}
+function where(la,lo,acc){const i=landAt(la,lo),el=$('#where');let h;
+ if(i!=null){const p=LAND[i].properties,c=CAT[p.cat];h=`<span class="dot" style="border-color:${c.hex}"></span><span>You are on <b>${esc(p.name)}</b></span>`}
+ else{const n=nearLands(la,lo,1)[0];h=`<span class="dot" style="border-color:#9aa6a0;border-style:dashed"></span><span>Not on mapped public land${n?`. <b>${esc(LAND[n.i].properties.name)}</b> is ${mi(n.d)} away`:''}</span>`}
+ if(acc>60)h+=`<span class="acc">within ${acc>1600?mi(acc/1000):Math.round(acc*3.281/10)*10+' ft'}</span>`;
+ const wasHidden=el.hidden;el.innerHTML=h;el.hidden=false;if(wasHidden)setTimeout(()=>{sizes();setSheet()},0)}
+function onFix(p){const la=p.coords.latitude,lo=p.coords.longitude,acc=p.coords.accuracy||0,ll=L.latLng(la,lo);lastFix=ll;
+ if(!meM){meM=L.marker(ll,{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[18,18]}),keyboard:false,interactive:false,zIndexOffset:1000}).addTo(map);
+  accC=L.circle(ll,{radius:acc,renderer:hlR,color:'#2f7bff',weight:1,opacity:.6,fillColor:'#2f7bff',fillOpacity:.1,interactive:false}).addTo(map)}
+ else{meM.setLatLng(ll);accC.setLatLng(ll).setRadius(acc)}
+ S.origin=[la,lo];S.originName='you';
+ const inArea=B.pad(0.2).contains(ll);
+ if(firstFix){firstFix=false;toast('');$('#b-loc').classList.add('on');S.sort='near';
+  if(inArea){setFollow(true);panToMe(ll,Math.max(map.getZoom(),13.5))}else{setFollow(false);toast('You are outside the mapped area. Places are sorted by distance from you.',4000)}
+  listAt=ll;if(!S.sel){renderList();setTab('places')}}
+ else{if(follow&&inArea)panToMe(ll);
+  if(S.sort==='near'&&!S.sel&&listAt&&listAt.distanceTo(ll)>150){listAt=ll;relist()}}
+ if(inArea&&LAND.length)where(la,lo,acc);else $('#where').hidden=true}
+$('#b-loc').onclick=()=>{
+ if(watchId!=null){if(!follow&&lastFix){setFollow(true);panToMe(lastFix,Math.max(map.getZoom(),14));return}stopTrack();toast('Stopped showing your location');return}
+ if(!navigator.geolocation){toast('Your browser does not share location');return}
+ toast('Finding you…',0);firstFix=true;let got=false;
+ const fail=m=>{clearTimeout(tm);if(got)return;got=true;stopTrack();toast(m,4000)};
+ const tm=setTimeout(()=>fail('Could not find your location. Check that location is allowed for this page.'),20000);
+ watchId=navigator.geolocation.watchPosition(p=>{if(watchId==null)return;clearTimeout(tm);got=true;onFix(p)},
+  e=>{if(e.code===1){got=false;fail('Location is turned off for this page')}else if(!got)fail('Could not find your location')},
+  {enableHighAccuracy:true,timeout:15000,maximumAge:5000});
+ locBtn('Finding your location')};
+map.on('dragstart',()=>{if(follow)setFollow(false)});
+// Right-click, or press and hold on a phone, to drop a pin and see what is there.
+map.on('contextmenu',e=>{hit();select({k:'geo',lat:e.latlng.lat,lon:e.latlng.lng,name:'Dropped pin'},{nofly:true})});
 map.on('click',()=>{if(Date.now()-hitAt<300)return;if(S.sel)clearSel();if(phone()&&SHEET.cur==='full')setSheet('half')});
 
 /* ---------- address bar ---------- */
-const HASH=(()=>{const h=location.hash.slice(1).split('/');const o={};if(h.length>=3&&!isNaN(+h[0])){o.z=+h[0];o.lat=+h[1];o.lon=+h[2]}if(h[3])o.b=h[3];if(h[4]){const g=h[4].split('_');o.sel=g[0]==='geo'?{k:'geo',lat:+g[1],lon:+g[2],name:`${(+g[1]).toFixed(5)}, ${(+g[2]).toFixed(5)}`}:{k:g[0],id:+g[1]}}return o})();
+const HASH=(()=>{const h=location.hash.slice(1).split('/');const o={};if(h.length>=3&&!isNaN(+h[0])){o.z=+h[0];o.lat=+h[1];o.lon=+h[2]}if(h[3])o.b=h[3];if(h[4]){const g=h[4].split('_');o.sel=g[0]==='geo'?{k:'geo',lat:+g[1],lon:+g[2],name:'Dropped pin'}:{k:g[0],id:+g[1]}}return o})();
 let hashOK=false;
 function saveHash(){if(!hashOK)return;const c=map.getCenter(),z=map.getZoom();let h=`#${z}/${c.lat.toFixed(5)}/${c.lng.toFixed(5)}/${base}`;const s=S.sel;
  if(s&&s.k!=='geo'&&typeof s.id==='number')h+=`/${s.k}_${s.id}`;else if(s&&s.k==='geo')h+=`/geo_${s.lat.toFixed(5)}_${s.lon.toFixed(5)}`;
  history.replaceState(null,'',h)}
 
 /* ---------- start ---------- */
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 setSheet('peek');
 if(HASH.z)map.setView([HASH.lat,HASH.lon],Math.min(18,Math.max(9,HASH.z)));else map.fitBounds(ITHACA,pad());
 setBase('sat');
@@ -603,12 +685,12 @@ toast('Loading map…',0);
  TRS=ts.d.map(r=>({name:r[0],kind:r[1],w:r[2],s:r[3],e:r[4],n:r[5],mi:r[6]}));
  PT=pts.d;LAND=land.features;
  ly.case=L.geoJSON(land,{style:caseStyle,interactive:false});
- ly.land=L.geoJSON(land,{style:landStyle,onEachFeature:(f,l)=>{LANDL[f.properties.id]=l;l.on('click',()=>{hit();select({k:'land',id:f.properties.id},{nofly:true})})}});
- const mk=(min,max)=>L.layerGroup(PT.map((p,i)=>[p,i]).filter(([p])=>p[2]>=min&&p[2]<max).map(([p,i])=>{const m=L.circleMarker([p[0],p[1]],{renderer:mainR,radius:3,weight:1.2,color:'#04201b',fillColor:'#00f5d4',fillOpacity:.95,opacity:.9});m.ac=p[2];m.on('click',()=>{hit();select({k:'patch',id:i},{nofly:true})});return m}));
+ ly.land=L.geoJSON(land,{style:landStyle,onEachFeature:(f,l)=>{LANDL[f.properties.id]=l;l.on('click',()=>{hit();select({k:'land',id:f.properties.id},{nofly:true})});if(hover)l.bindTooltip(()=>esc(f.properties.name),{sticky:true,direction:'top',offset:[0,-8]})}});
+ const mk=(min,max)=>L.layerGroup(PT.map((p,i)=>[p,i]).filter(([p])=>p[2]>=min&&p[2]<max).map(([p,i])=>{const m=L.circleMarker([p[0],p[1]],{renderer:mainR,radius:3,weight:1.2,color:'#04201b',fillColor:'#00f5d4',fillOpacity:.95,opacity:.9});m.ac=p[2];m.on('click',()=>{hit();select({k:'patch',id:i},{nofly:true})});if(hover)m.bindTooltip(()=>patchTip(i),{direction:'top',offset:[0,-6]});return m}));
  ly.dotsBig=mk(5,1e9);ly.dotsSmall=mk(0,5);
  const pIcon=L.divIcon({className:'',html:'<div class="pk">P</div>',iconSize:[20,20],iconAnchor:[10,10]});
  PMK=PARK.map((p,i)=>L.marker([p.lat,p.lon],{icon:pIcon,title:p.name||'Parking',alt:'Parking',keyboard:false}).on('click',()=>{hit();select({k:'park',id:i},{nofly:true})}));ly.parking=L.layerGroup();
- buildIndex();makeLabels();gate();restyle();drawLabels();renderList();toast('');hashOK=true;
+ buildIndex();makeLabels();drawSaved();buildChips();gate();restyle();drawLabels();renderList();toast('');hashOK=true;
  if(HASH.sel){const s=HASH.sel;const okId=s.k==='land'?LAND[s.id]:s.k==='patch'?PT[s.id]:s.k==='park'?PARK[s.id]:s.k==='town'?TOWNS[s.id]:s.k==='trail'?TRS[s.id]:s.k==='geo'&&isFinite(s.lat)&&isFinite(s.lon);if(okId)select(s,{nofly:!!HASH.z})}
  saveHash();
  load('roads_major').then(d=>{ly.roads=L.geoJSON(d,{style:roadStyle,interactive:false});gate()}).catch(()=>{});
