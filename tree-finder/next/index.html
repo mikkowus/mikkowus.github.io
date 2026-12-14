@@ -257,7 +257,7 @@ L.control.zoom({position:'topright'}).addTo(map);
 L.control.scale({position:'bottomright',metric:false,maxWidth:110}).addTo(map);
 const blank='data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 const pane=(n,z,pe)=>{const p=map.createPane(n);p.style.zIndex=z;if(!pe)p.style.pointerEvents='none';return p};
-pane('sat',200);pane('heat',350);pane('roadP',380);pane('hl',440);const labPane=pane('lab',450);labPane.id='lab-pane';
+pane('sat',200);const nysPane=pane('nys',210);pane('heat',350);pane('roadP',380);pane('hl',440);const labPane=pane('lab',450);labPane.id='lab-pane';
 const roadR=L.canvas({pane:'roadP',padding:.4}),mainR=L.canvas({padding:.4,tolerance:matchMedia('(pointer:coarse)').matches?7:3}),hlR=L.svg({pane:'hl',padding:.4});
 // Tiles ship packed in bundle files (tp/{layer}-{z}-{x/k}-{y/k}.json, k=4 at z12+, 64 below), each a map of "x/y" to base64 WebP.
 const TP={};
@@ -276,7 +276,10 @@ const heat=tl2('con',{pane:'heat',opacity:.85}).addTo(map);
 const R=6378137*Math.PI,HD=(window.devicePixelRatio||1)>1?512:256;
 const nysUrl=(svc,x0,y0,x1,y1,s)=>'https://orthos.its.ny.gov/arcgis/rest/services/wms/'+svc+'/MapServer/export?bbox='+[x0,y0,x1,y1].map(v=>v.toFixed(1)).join(',')+'&bboxSR=3857&imageSR=3857&size='+s+','+s+'&format=jpg&transparent=false&f=image';
 const NYS=L.TileLayer.extend({getTileUrl(c){const n=2**c.z,w=2*R/n,x0=-R+c.x*w,y1=R-c.y*w;return nysUrl(this.options.svc,x0,y1-w,x0+w,y1,HD)}});
-const nys=svc=>new NYS('',{svc,pane:'sat',bounds:B.pad(0.3),minZoom:9,maxZoom:18,maxNativeZoom:18,keepBuffer:1,attribution:'NYS ITS Geospatial Services orthoimagery'});
+const nys=svc=>new NYS('',{svc,pane:'nys',bounds:B.pad(0.3),minZoom:9,maxZoom:18,maxNativeZoom:18,keepBuffer:1,attribution:'NYS ITS Geospatial Services orthoimagery'});
+// The state's photo service paints grey outside New York. The state line here is the 42nd parallel, so clip the photos there.
+function clipNys(z,c){const y=(z==null?map.latLngToLayerPoint([42.003,-76.5]):map._latLngToNewLayerPoint(L.latLng(42.003,-76.5),z,c)).y;nysPane.style.clipPath=`polygon(-1000000px -1000000px,1000000px -1000000px,1000000px ${y}px,-1000000px ${y}px)`}
+map.on('zoomanim',e=>clipNys(e.zoom,e.center));map.on('viewreset zoomend',()=>clipNys());map.whenReady(()=>clipNys());
 const BASES={
  aerial:{name:'NY aerial, 1 ft',layer:null,light:false},
  cir:{name:'Infrared',layer:null,light:false},
