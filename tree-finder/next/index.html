@@ -361,7 +361,7 @@ function restyle(){const z=map.getZoom();
 /* ---------- what shows at which zoom ---------- */
 // Parking: nearby lots are grouped into one badge with a count, and split apart as you zoom in.
 // Only the markers near the view are kept on the page, so phones stay quick.
-let PMK=[],PCL=[];const PK_SPLIT=15.5,PK_R=48;
+let PMK=[],PCL=[];const PK_SPLIT=17.5;
 function cullPark(){const l=ly.parking;if(!l||!map.hasLayer(l))return;
  const z=map.getZoom(),b=map.getBounds().pad(.3);
  for(const c of PCL)l.removeLayer(c);PCL=[];
@@ -369,7 +369,7 @@ function cullPark(){const l=ly.parking;if(!l||!map.hasLayer(l))return;
  if(z>=PK_SPLIT){for(const i of vis)if(!l.hasLayer(PMK[i]))l.addLayer(PMK[i]);return}
  // Start with one group per lot, then keep joining the two closest groups while their badges would touch.
  let G=vis.map(i=>({m:[i],p:map.project(PMK[i].getLatLng(),z)}));
- for(;;){let bi=-1,bj=-1,bd=PK_R;
+ for(;;){let bi=-1,bj=-1,bd=z>=14?30:48;
   for(let i=0;i<G.length;i++)for(let j=i+1;j<G.length;j++){const d=G[i].p.distanceTo(G[j].p);if(d<bd){bd=d;bi=i;bj=j}}
   if(bi<0)break;const A=G[bi],B=G[bj],n=A.m.length+B.m.length;
   A.p=L.point((A.p.x*A.m.length+B.p.x*B.m.length)/n,(A.p.y*A.m.length+B.p.y*B.m.length)/n);A.m=A.m.concat(B.m);G.splice(bj,1)}
