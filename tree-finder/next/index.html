@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <base href="/tree-finder/">
 <meta name="robots" content="noindex">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script>/* preview only: ?fakeloc=lat,lon,acc[,walk] fakes GPS for testing */(function(){const m=location.search.match(/fakeloc=([-\d.]+),([-\d.]+),?([\d.]*),?(\w*)/);if(!m)return;let la=+m[1],lo=+m[2];const acc=+m[3]||10,walk=!!m[4];let n=0;const ids={};Object.defineProperty(navigator,'geolocation',{value:{watchPosition(ok){const id=++n;const f=()=>{ok({coords:{latitude:la,longitude:lo,accuracy:acc}});if(walk){la+=0.0004;lo+=0.0006}};setTimeout(f,600);ids[id]=setInterval(f,2000);return id},clearWatch(id){clearInterval(ids[id])},getCurrentPosition(ok){setTimeout(()=>ok({coords:{latitude:la,longitude:lo,accuracy:acc}}),300)}},configurable:true})})();</script>\n<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Christmas tree finder · Ithaca and the Finger Lakes</title>
 <meta name="description" content="Find likely evergreen stands on public land around Ithaca, NY, with trails, parking and directions.">
 <meta name="theme-color" content="#0c1512">
@@ -578,7 +578,7 @@ const CHIPS=[['all','All'],['national','Permit cutting'],['state','State forests
 function buildChips(){const n=SV.get().length;if(!n&&S.cat==='saved')S.cat='all';const el=$('#chips');el.innerHTML=(n?[['saved',`★ Saved (${n})`]]:[]).concat(CHIPS).map(([k,t])=>`<button type="button" data-k="${k}" aria-pressed="${S.cat===k}">${t}</button>`).join('')}
 $('#chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.cat=b.dataset.k;buildChips();renderList()};
 $('#sort').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.sort=b.dataset.s;if(S.sort==='near'&&!S.origin){S.originName=''}renderList()};
-function renderList(){$('#sort').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===S.sort));
+function renderList(){$('#sort').querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.s===S.sort);if(b.dataset.s==='con')b.textContent=S.cat==='saved'?'Newest':'Most conifers'});
  if(S.cat==='saved'){let org=S.origin;if(!org){const c=viewCenter();org=[c.lat,c.lng]}const a=SV.get().map(o=>Object.assign({d:km(org[0],org[1],o.lat,o.lon)},o));if(S.sort==='near')a.sort((x,y)=>x.d-y.d);
   $('#count').textContent=`${a.length} saved spot${a.length===1?'':'s'}`+(S.sort==='near'?(S.origin?` near ${S.originName||'you'}`:' near the map center'):'');
   $('#list').innerHTML=a.map(o=>`<button class="row" type="button" data-sv="${esc(o.key)}"><span class="n">★ ${esc(o.name)}</span><span class="a"></span><span class="t">${esc(o.sub||'')}</span><span class="d">${mi(o.d)}</span></button>`).join('')||'<p class="mute">Nothing saved yet.</p>';return}
