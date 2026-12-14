@@ -218,7 +218,7 @@ const tracks=store.get('tracks',[]);     // {id,name,date,c:[[la,lo]...],km}
 const spots=store.get('spots',[]);       // spots you marked by long-press: {id,la,lo,type,n,note,date}
 
 // ---------- map
-const map=L.map('map',{zoomControl:true,preferCanvas:true,minZoom:6,maxZoom:16,zoomSnap:.5,wheelPxPerZoomLevel:90,attributionControl:true});
+const map=L.map('map',{zoomControl:true,preferCanvas:true,minZoom:6,maxZoom:21,zoomSnap:.5,wheelPxPerZoomLevel:90,attributionControl:true});
 map.attributionControl.setPrefix(false);
 map.attributionControl.addAttribution('USGS 3DEP, NHDPlus HR · NOAA National Water Model · NYS DEC, State Parks · Overture Maps');
 L.control.scale({imperial:true,metric:true,position:'bottomleft',maxWidth:130}).addTo(map);
@@ -237,10 +237,10 @@ const NYS=L.TileLayer.extend({getTileUrl(c){const ts=this.getTileSize(),nw=c.sca
  return `https://orthos.its.ny.gov/arcgis/rest/services/wms/${this.options.svc}/MapServer/export?bbox=${a.x},${b.y},${b.x},${a.y}&bboxSR=3857&imageSR=3857&size=256,256&format=jpg&transparent=false&f=image`}});
 const BASES={
  relief:{l:'Relief'},
- sat:{l:'Satellite',mk:()=>L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri, Maxar, Earthstar Geographics'})},
- nys:{l:'NY aerial photos',mk:()=>new NYS('',{maxZoom:20,svc:S.nysYear,attribution:'NYS ITS orthoimagery'})},
- topo:{l:'Topo',mk:()=>L.tileLayer('https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,attribution:'USGS The National Map'})},
- osm:{l:'Streets',mk:()=>L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'})}};
+ sat:{l:'Satellite',mk:()=>L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:19,maxZoom:21,attribution:'Esri, Maxar, Earthstar Geographics'})},
+ nys:{l:'NY aerial photos',mk:()=>new NYS('',{maxZoom:21,svc:S.nysYear,attribution:'NYS ITS orthoimagery'})},
+ topo:{l:'Topo',mk:()=>L.tileLayer('https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:16,maxZoom:21,attribution:'USGS The National Map'})},
+ osm:{l:'Streets',mk:()=>L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxNativeZoom:19,maxZoom:21,attribution:'© OpenStreetMap contributors'})}};
 const baseBroken={};let baseLayer=null;
 function setBase(k,first){if(!BASES[k])k='relief';
  if(baseLayer){baseLayer.remove();baseLayer=null}
@@ -411,7 +411,7 @@ function draw(ctx,r){
  // rivers: choose visible
  const minDA=z<TILE_Z?150:z<9.75?40:z<10.5?15:0;
  const vis=[];for(let i=0;i<N;i++){if(P[i].da<minDA||(!S.small&&P[i].da<25))continue;if(inView(BB[i*4],BB[i*4+1],BB[i*4+2],BB[i*4+3]))vis.push(i)}
- const wz=z<9?0.55:z<10?0.75:z<11?1:z<12.5?1.3:1.7;
+ const wz=z<9?0.55:z<10?0.75:z<11?1:z<12.5?1.3:z<15.5?1.7:z<17?1.2:0.8; // thinner when zoomed right in, so the photo shows
  const wid=i=>clamp(0.7+Math.log10(P[i].da)*0.85,0.8,4.2)*wz;
  const path=(i)=>{const o=OFF[i],e=OFF[i+1];for(let j=o;j<e;j+=2){const x=X(XY[j]),y=Y(XY[j+1]);j===o?ctx.moveTo(x,y):ctx.lineTo(x,y)}};
  ctx.lineCap='round';ctx.lineJoin='round';
@@ -1080,7 +1080,7 @@ async function main(){
  meta.times=nowj.times;meta.nowBuilt=nowj.built;D.meta=meta;Q=nowj.q;$('#built').textContent=new Date(meta.times[0].replace(' ','T')+'Z').toLocaleDateString([], {month:'short',day:'numeric'});
  // relief image
  const rb=meta.relief||[[41.85,-77.95],[43.75,-74.55]];$('#nhu').textContent=(meta.hu8||[]).length;
- reliefLayer=L.tileLayer('data/relief/{z}/{x}/{y}.webp',{pane:'relief',minNativeZoom:(meta.reliefZ||[6,11])[0],maxNativeZoom:(meta.reliefZ||[6,11])[1],bounds:L.latLngBounds(rb),
+ reliefLayer=L.tileLayer('data/relief/{z}/{x}/{y}.webp',{pane:'relief',maxZoom:21,minNativeZoom:(meta.reliefZ||[6,11])[0],maxNativeZoom:(meta.reliefZ||[6,11])[1],bounds:L.latLngBounds(rb),
   errorTileUrl:'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',attribution:'',keepBuffer:3});
  // pieces
  IX=Object.fromEntries(pc.cols.map((c,i)=>[c,i]));addPieces(pc.rows);pc.rows=null;
