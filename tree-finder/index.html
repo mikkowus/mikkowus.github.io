@@ -33,7 +33,6 @@ a{color:#7fe7d3}
 .brand{display:flex;gap:10px;align-items:center;margin-bottom:10px}
 .logo{width:30px;height:30px;flex:none}
 h1{margin:0;font:700 22px/1.05 'Barlow Condensed',sans-serif;letter-spacing:.2px}
-.law{margin:2px 0 0;font-weight:600;font-size:13px;color:#ffe08a}
 .sbox{display:flex;align-items:center;gap:8px;background:#22312b;border:1px solid rgba(255,255,255,.12);border-radius:11px;padding:0 10px;height:44px}
 .sbox:focus-within{border-color:var(--acc);box-shadow:0 0 0 3px rgba(0,245,212,.18)}
 .sbox svg{flex:none;opacity:.75}
@@ -77,8 +76,6 @@ kbd{font:600 12px Barlow;color:var(--mute);border:1px solid var(--line);border-r
 .back{background:none;border:0;color:#7fe7d3;padding:2px 0 8px;font-weight:600}
 .kick{display:flex;gap:7px;align-items:center;font-size:13px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.5px}
 .sub{color:var(--mute);margin-bottom:8px}
-.rule{padding:8px 10px;border-radius:9px;font-weight:600;font-size:14px;margin:8px 0;border-left:4px solid}
-.r-ok{background:rgba(51,209,122,.13);border-color:#33d17a}.r-no{background:rgba(255,107,107,.12);border-color:#ff6b6b}.r-ask{background:rgba(255,209,102,.11);border-color:#ffd166}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
 .stats div{background:#1a2823;border-radius:10px;padding:8px 10px}.stats b{display:block;font:700 22px/1.1 'Barlow Condensed';color:var(--tx)}.stats span{font-size:12.5px;color:var(--mute)}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
@@ -122,6 +119,7 @@ input[type=range]{width:100%;accent-color:#00c9ae}
 .leaflet-control-scale-line{background:rgba(12,21,18,.7);color:#e9f1ec;border-color:#e9f1ec;font-size:11px}
 .leaflet-control-attribution{background:rgba(12,21,18,.75)!important;color:#b9c9c0!important;font-size:10.5px}
 .leaflet-control-attribution a{color:#cfe!important}
+.lawnote{background:rgba(12,21,18,.75);color:#b9c9c0;font-size:10.5px;padding:1px 6px;border-radius:3px;margin-bottom:2px!important}
 .leaflet-bottom{bottom:var(--sheet)}
 /* map content */
 .lab{position:absolute;left:0;top:0;white-space:nowrap;pointer-events:none;text-align:center;line-height:1.05}
@@ -146,7 +144,7 @@ input[type=range]{width:100%;accent-color:#00c9ae}
  #side{inset:0;width:auto;display:block;pointer-events:none}
  #top{position:fixed;left:0;right:0;top:0;border-radius:0 0 16px 16px;padding:calc(env(safe-area-inset-top) + 6px) 10px 10px;border-width:0 0 1px}
  .brand{margin-bottom:6px;gap:8px}.brand h1{font-size:17px}.logo{width:22px;height:22px}
- .brand>div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.law{font-size:12.5px;margin:0}
+ .brand>div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
  kbd{display:none!important}
  #sugg{max-height:calc(100svh - 140px)}
  #panel{position:fixed;left:0;right:0;bottom:0;height:var(--sheet);background:#0d1613;border-radius:18px 18px 0 0;border-width:1px 0 0;transition:height .28s cubic-bezier(.2,.8,.2,1);box-shadow:0 -6px 30px rgba(0,0,0,.45)}
@@ -170,7 +168,7 @@ input[type=range]{width:100%;accent-color:#00c9ae}
  <div id="top">
   <div class="brand">
    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 7 14h5l-6 8h7l-4 6h14l-4-6h7l-6-8h5z" fill="#33d17a"/><rect x="14" y="27" width="4" height="4" fill="#8a5a2b"/></svg>
-   <div><h1>Christmas tree finder</h1><p class="law" role="note">Check your local laws before cutting any tree.</p></div>
+   <div><h1>Christmas tree finder</h1></div>
   </div>
   <div class="sbox"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
    <input id="q" type="search" placeholder="Search forests, towns, trails" autocomplete="off" spellcheck="false" role="combobox" aria-label="Search forests, towns and trails" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list">
@@ -216,7 +214,7 @@ input[type=range]{width:100%;accent-color:#00c9ae}
     </div>
    </section>
    <section id="t-about" class="notes" hidden>
-    <p>This map points to stands of evergreens (pine, spruce, fir and hemlock) on public land around Ithaca, NY, so you can find a spot to look for a Christmas tree and a place to park nearby. <b>Check your local laws before cutting any tree.</b></p>
+    <p>This map points to stands of evergreens (pine, spruce, fir and hemlock) on public land around Ithaca, NY, so you can find a spot to look for a Christmas tree and a place to park nearby.</p>
     <p><b>Aerial photos.</b> The sharp background is the New York State aerial photo program (NYS ITS Geospatial Services), about 1 ft per pixel, flown in spring before the leaves come out: spring 2025 for Cortland, Broome, Chemung, Chenango, Schuyler and Tioga counties, spring 2023 for Tompkins, Cayuga, Seneca, Steuben and Yates, and spring 2022 for Onondaga and Madison. In these leaf-off photos, evergreens are the dark green crowns among gray bare hardwoods. The infrared version makes it easier still: evergreens show red.</p>
     <p><b>Conifer heat map and patches.</b> Sentinel-2 satellite images from November 8 to December 8, 2026 (mostly the cloud-free November 20), taken after the leaves fell. Evergreens stay green and hold more moisture than bare hardwoods, so pixels inside tree cover that score high on both greenness (NDVI) and moisture (NDMI) are counted as conifer. Tree cover comes from ESA WorldCover 2021. Pixels are 10 m. The outlined patches are groups of at least half an acre of these conifer pixels inside public land. The signal label comes from how strongly the patch scores on average.</p>
     <p><b>Spot checks.</b> The dark-green plantation blocks at Heiberg Memorial Forest, Highland Forest, the Finger Lakes National Forest, Yellow Barn, Danby and Sugar Hill State Forests line up with the brightest areas of the heat map and with the outlined patches.</p>
@@ -246,11 +244,11 @@ input[type=range]{width:100%;accent-color:#00c9ae}
 <script>
 {
 const CAT={
- national:{label:'National forest',rule:'Christmas tree cutting allowed with a permit, in marked areas',cls:'r-ok',hex:'#33d17a',link:['Get a permit on Recreation.gov','https://www.recreation.gov/tree-permits/gmfl']},
- state:{label:'State forest or DEC land',rule:'No cutting of live trees without special permission (NY DEC rule)',cls:'r-no',hex:'#4aa3ff',link:['DEC rules for state forests','https://dec.ny.gov/nature/forests-trees/state-forests/rules-for-use']},
- statepark:{label:'State park',rule:'No cutting of trees or plants without special permission (NY State Parks rule)',cls:'r-no',hex:'#ff6fb5'},
- local:{label:'County, city or town land',rule:'Rules not checked. Ask the county, city or town first',cls:'r-ask',hex:'#f2f2f2'},
- other:{label:'Conservation land (often private)',rule:'Rules not checked. Ask the owner first',cls:'r-ask',hex:'#9aa6a0'}
+ national:{label:'National forest',hex:'#33d17a'},
+ state:{label:'State forest or DEC land',hex:'#4aa3ff'},
+ statepark:{label:'State park',hex:'#ff6fb5'},
+ local:{label:'County, city or town land',hex:'#f2f2f2'},
+ other:{label:'Conservation land (often private)',hex:'#9aa6a0'}
 };
 const ORDER=['national','local','state','statepark','other'];
 const SIG=['Weak signal','Good signal','Strong signal'];
@@ -274,6 +272,8 @@ const map=L.map('map',{zoomControl:false,preferCanvas:true,maxBounds:B.pad(0.5),
 map.attributionControl.setPrefix(false);
 L.control.zoom({position:'topright'}).addTo(map);
 L.control.scale({position:'bottomright',metric:false,maxWidth:110}).addTo(map);
+const LawNote=L.Control.extend({onAdd(){const d=L.DomUtil.create('div','lawnote');d.textContent='Rules vary by place. Check your local laws.';return d}});
+new LawNote({position:'bottomright'}).addTo(map);
 const blank='data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 const pane=(n,z,pe)=>{const p=map.createPane(n);p.style.zIndex=z;if(!pe)p.style.pointerEvents='none';return p};
 pane('sat',200);const nysPane=pane('nys',210);pane('shade',215);pane('heat',350);pane('trees',390);pane('roadP',380);pane('hl',440);const labPane=pane('lab',450);labPane.id='lab-pane';
@@ -606,7 +606,6 @@ function renderCard(){const s=S.sel,c=$('#card');if(!s){c.hidden=true;$('#listvi
  if(s.k==='land'){const p=LAND[s.id].properties,cat=CAT[p.cat],ac=p.ha*2.471,pk=landParking(s.id),dest=pk.length?PARK[pk[0].j]:{lat:p.ly,lon:p.lx};
   const pts=PT.map((x,i)=>[x,i]).filter(([x])=>x[4]===s.id).sort((a,b)=>b[0][2]-a[0][2]);
   h+=`<div class="kick"><span class="dot" style="border-color:${cat.hex}"></span>${esc(cat.label)}</div><h2>${esc(p.name)}</h2><div class="sub">${esc(p.type)}${p.op?' · '+esc(p.op):''}</div>
-  <div class="rule ${cat.cls}">${esc(cat.rule)}${cat.link?`<div style="font-weight:500;margin-top:3px"><a href="${cat.link[1]}" target="_blank" rel="noopener">${esc(cat.link[0])}</a></div>`:''}</div>
   <div class="stats"><div><b>${fmt(p.conifer_ac||0)}</b><span>acres of conifer</span></div><div><b>${p.conifer_pct||0}%</b><span>of the land</span></div><div><b>${fmt(ac)}</b><span>acres in all</span></div></div>
   <div class="acts"><a class="btn pri" href="${gmaps(dest.lat,dest.lon)}" target="_blank" rel="noopener">Directions${pk.length?' to parking':''}</a><button class="btn" data-act="zoom">Zoom to</button>${saveBtn()}<button class="btn" data-act="share">Share</button></div>
   ${pts.length?`<h3>Biggest conifer patches here</h3>`+pts.slice(0,6).map(([x,i])=>`<button class="mini" data-go="patch:${i}"><span><b>${acres(x[2])} acres</b> · ${SIG[x[3]].toLowerCase()}</span><span>parking ${mi(x[5])}</span></button>`).join('')+(pts.length>6?`<div class="mute" style="margin-top:6px">${pts.length} patches in all. Zoom in to see them as outlines.</div>`:''):`<p class="mute">No conifer patches of half an acre or more were found here.</p>`}
@@ -614,7 +613,6 @@ function renderCard(){const s=S.sel,c=$('#card');if(!s){c.hidden=true;$('#listvi
  else if(s.k==='patch'){const x=PT[s.id],lp=LAND[x[4]].properties,cat=CAT[lp.cat];
   h+=`<div class="kick"><span class="dot" style="border-color:${patchCol()};background:${patchCol()}33"></span>Likely conifer patch</div><h2>${acres(x[2])} acres of likely evergreens</h2>
   <div class="sub">${SIG[x[3]]} · in <a href="#" data-go="land:${x[4]}">${esc(lp.name)}</a></div>
-  <div class="rule ${cat.cls}">${esc(cat.rule)}</div>
   <div>Nearest mapped parking: <b>${mi(x[5])}</b> in a straight line.</div>
   <div class="acts"><a class="btn pri" href="${gmaps(x[6],x[7])}" target="_blank" rel="noopener">Directions to parking</a><a class="btn" href="${gmaps(x[0],x[1])}" target="_blank" rel="noopener">To this spot</a>${saveBtn()}<button class="btn" data-act="share">Share</button></div>
   <div class="coords">${x[0].toFixed(5)}, ${x[1].toFixed(5)}</div>
@@ -633,7 +631,7 @@ function renderCard(){const s=S.sel,c=$('#card');if(!s){c.hidden=true;$('#listvi
   const all=PT.map((x,i)=>({i,d:km(lat,lon,x[0],x[1]),x}));let pts=all.filter(o=>o.x[2]>=10).sort((a,b)=>a.d-b.d).slice(0,5);if(!pts.length)pts=all.filter(o=>o.x[2]>=2).sort((a,b)=>a.d-b.d).slice(0,5);
   const isPin=s.k==='geo'&&(s.name==='Dropped pin'||/^-?\d+\.\d+, -?\d+\.\d+$/.test(s.name||'')),hereL=s.k==='geo'?landAt(lat,lon):null,nt=isPin?nearTown(lat,lon):null;
   h+=`<div class="kick">${s.k==='town'?esc(IDX.find(e=>e.k==='town'&&e.id===s.id)?.sub||'Place'):isPin?'Dropped pin':'Place'}</div><h2>${esc(isPin?(nt?'Near '+nt.name:'Dropped pin'):t.name)}</h2>${s.sub?`<div class="sub">${esc(s.sub)}</div>`:''}
-  ${s.k==='geo'?`<div class="where-here">${hereL!=null?`<span class="dot" style="border-color:${CAT[LAND[hereL].properties.cat].hex};margin-right:7px"></span>On <a href="#" data-go="land:${hereL}">${esc(LAND[hereL].properties.name)}</a>. ${esc(CAT[LAND[hereL].properties.cat].rule)}.`:'Not on mapped public land.'}</div>
+  ${s.k==='geo'?`<div class="where-here">${hereL!=null?`<span class="dot" style="border-color:${CAT[LAND[hereL].properties.cat].hex};margin-right:7px"></span>On <a href="#" data-go="land:${hereL}">${esc(LAND[hereL].properties.name)}</a>.`:'Not on mapped public land.'}</div>
   <div class="acts"><a class="btn pri" href="${gmaps(lat,lon)}" target="_blank" rel="noopener">Directions here</a>${saveBtn()}<button class="btn" data-act="share">Share</button></div>
   <div class="coords">${(+lat).toFixed(5)}, ${(+lon).toFixed(5)} · <a href="#" data-act="copyll">Copy</a></div>`:''}
   <h3>Nearest good-sized patches (10 acres or more)</h3>${pts.map(o=>`<button class="mini" data-go="patch:${o.i}"><span><b>${acres(o.x[2])} ac</b> in ${esc(LAND[o.x[4]].properties.name)}</span><span>${mi(o.d)}</span></button>`).join('')}
@@ -654,7 +652,7 @@ async function share(){saveHash();const url=location.href,h=S.sel&&$('#card h2')
  try{if(navigator.share&&phone()){await navigator.share({title,url});return}await navigator.clipboard.writeText(url);toast('Link copied')}catch(e){if(e&&e.name==='AbortError')return;prompt('Copy this link',url)}}
 
 /* ---------- places list ---------- */
-const CHIPS=[['all','All'],['national','Permit cutting'],['state','State forests and parks'],['local','County and town'],['other','Conservation land']];
+const CHIPS=[['all','All'],['national','National forest'],['state','State forests and parks'],['local','County and town'],['other','Conservation land']];
 function buildChips(){const n=SV.get().length;if(!n&&S.cat==='saved')S.cat='all';const el=$('#chips');el.innerHTML=(n?[['saved',`★ Saved (${n})`]]:[]).concat(CHIPS).map(([k,t])=>`<button type="button" data-k="${k}" aria-pressed="${S.cat===k}">${t}</button>`).join('')}
 $('#chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.cat=b.dataset.k;buildChips();renderList()};
 $('#sort').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.sort=b.dataset.s;if(S.sort==='near'&&!S.origin){S.originName=''}renderList()};
@@ -679,7 +677,7 @@ const TOG=[['trees','Single evergreen trees (zoom in close)'],['patches','Likely
 $('#toggles').innerHTML=TOG.map(([k,t])=>`<label class="tog"><input type="checkbox" data-w="${k}"${want[k]?' checked':''}>${t}</label>`).join('');
 $('#toggles').onchange=e=>{const k=e.target.dataset.w;want[k]=e.target.checked;gate();drawLabels()};
 $('#heatop').oninput=e=>{heatTouched=true;heatBase=e.target.value/100;applyHeat()};
-$('#key').innerHTML=ORDER.map(k=>`<div><span class="s" style="border-color:${CAT[k].hex};background:${CAT[k].hex}33;${k==='other'?'border-style:dashed':''}"></span><span><b>${CAT[k].label}.</b> ${CAT[k].rule}.</span></div>`).join('');
+$('#key').innerHTML=ORDER.map(k=>`<div><span class="s" style="border-color:${CAT[k].hex};background:${CAT[k].hex}33;${k==='other'?'border-style:dashed':''}"></span><span>${CAT[k].label}</span></div>`).join('');
 
 /* ---------- tabs, panel and phone sheet ---------- */
 function setTab(t){S.tab=t;document.querySelectorAll('.tabs [data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));['places','map','about'].forEach(k=>$('#t-'+k).hidden=k!==t);$('#panel').classList.remove('closed');$('.collapse').textContent='‹'}
