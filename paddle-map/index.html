@@ -137,7 +137,7 @@ select,input[type=text],input[type=date],input[type=number],textarea{background:
    <div><h1>Paddle depth map</h1><div class="sub">Central NY, Allegany County and the Adirondacks · <span id="nhu"></span> watersheds · model run <span id="built"></span></div></div>
   </div>
   <div class="search"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="#9db1a6" stroke-width="2"/><path d="M15 15l6 6" stroke="#9db1a6" stroke-width="2" stroke-linecap="round"/></svg>
-   <input id="q" type="search" placeholder="River, lake, launch or town" autocomplete="off" aria-label="Search"></div>
+   <input id="q" type="search" placeholder="River, lake, launch, town or GPS" autocomplete="off" aria-label="Search"></div>
   <div id="sugg" role="listbox"></div>
   <div id="time"><div class="lab"><span>Showing</span><b id="tlab">Now</b></div>
    <input id="t" type="range" min="0" max="0" step="1" value="0" aria-label="Forecast time"></div>
@@ -953,9 +953,30 @@ function buildIndex(){
 function tryPending(){if(!pending)return;const q=pending;
  if(q.t==='r'){let best=null;for(const s of D.stretches)if(s.lp===q.lp&&s.name===q.name&&(!best||s.len>best.len))best=s;if(best){pending=null;openStretch(best.k)}}
  else{let best=null,bd=3;for(const k of lakes){if(k.n!==q.name)continue;const d=crowMi(q.la,q.lo,k.la,k.lo)/1000;if(d<bd){bd=d;best=k}}if(best){pending=null;openLake(best)}}}
+// pasted GPS: "42.7163, -76.4367", "42.7163 N 76.4367 W", 42°42'58.7"N 76°26'12.1"W, or a Google Maps link
+function parseLatLon(t){t=t.trim();let m=t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)||t.match(/[?&](?:q|query|destination|ll)=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/i);
+ if(m)return chk(+m[1],+m[2]);
+ const u=t.toUpperCase().replace(/[′’']/g,"'").replace(/[″”"]/g,'"').replace(/º/g,'°');
+ const re=/(-?\d+(?:[.,]\d+)?)\s*(?:°|\s|D(?:EG)?)?\s*(?:(\d+(?:[.,]\d+)?)\s*'?\s*(?:(\d+(?:[.,]\d+)?)\s*"?)?)?\s*([NSEW])?/g;
+ const parts=[];let x;const v=u.replace(/(\d),(\d)(?=\d*\s*[°'"NSEW])/g,'$1.$2');
+ // simple decimal pair first
+ m=v.match(/^\s*([NS])?\s*(-?\d+(?:\.\d+)?)\s*°?\s*([NS])?\s*[,;\s]\s*([EW])?\s*(-?\d+(?:\.\d+)?)\s*°?\s*([EW])?\s*$/);
+ if(m){let la=+m[2],lo=+m[5];if((m[1]||m[3])==='S')la=-Math.abs(la);if((m[4]||m[6])==='W')lo=-Math.abs(lo);if((m[4]||m[6])==='E')lo=Math.abs(lo);
+  if(!(m[1]||m[3]||m[4]||m[6])&&(Math.abs(la)>90||(la<-50&&lo>30&&lo<60))&&Math.abs(lo)<=90){const t2=la;la=lo;lo=t2}
+  if(!(m[4]||m[6])&&lo>40&&la>30&&la<60)lo=-lo; // no W given: this map is in the western hemisphere
+  return chk(la,lo)}
+ // degrees, minutes, seconds
+ while((x=re.exec(v))){if(x[0].trim()==='')break;if(x[1]!=null)parts.push(x);if(parts.length>2)break}
+ if(parts.length===2&&parts.some(p=>p[2]!=null||p[4])){const dd=p=>{let d=Math.abs(parseFloat(p[1].replace(',','.')))+(p[2]?parseFloat(p[2].replace(',','.'))/60:0)+(p[3]?parseFloat(p[3].replace(',','.'))/3600:0);
+   if(p[1].startsWith('-')||p[4]==='S'||p[4]==='W')d=-d;return d};
+  let la=dd(parts[0]),lo=dd(parts[1]);if(parts[0][4]==='E'||parts[0][4]==='W'){const t2=la;la=lo;lo=t2}
+  if(!parts[1][4]&&!parts[0][4]&&lo>40)lo=-lo;return chk(la,lo)}
+ return null;
+ function chk(la,lo){return isFinite(la)&&isFinite(lo)&&Math.abs(la)<=90&&Math.abs(lo)<=180&&!(la===0&&lo===0)?{la,lo}:null}}
 $('#q').oninput=()=>{const q=$('#q').value.trim().toLowerCase();if(q.length<2){sugg.style.display='none';return}
  const pinsIdx=pins.map((p,i)=>({t:'Pin',c:'#ffffff',n:p.n||'Dropped pin',sb:'your pin',go:()=>{map.setView([p.la,p.lo],14);openPin(i)}}));
  const res=[...IDX,...pinsIdx].filter(x=>x.n&&x.n.toLowerCase().includes(q)).sort((a,b)=>(b.n.toLowerCase().startsWith(q)-a.n.toLowerCase().startsWith(q))).slice(0,12);
+ const gp=/\d/.test(q)?parseLatLon($('#q').value):null;if(gp)res.unshift({t:'GPS',c:'#e9f1ec',n:`Go to ${gp.la.toFixed(5)}, ${gp.lo.toFixed(5)}`,sb:'drop a pin here',go:()=>{map.setView([gp.la,gp.lo],Math.max(14,map.getZoom()));lastDrop=0;dropPin(L.latLng(gp.la,gp.lo))}});
  sugg.innerHTML=res.map((r,i)=>`<button data-i="${i}" role="option"><span class="ic" style="background:${r.c}">${r.t[0]}</span><span><div>${esc(r.n)}</div><div class="sb">${esc(r.t)}${r.sb?' · '+esc(r.sb):''}</div></span></button>`).join('')||'<div class="mute" style="padding:10px 12px">Nothing by that name in the mapped area yet</div>';
  sugg.style.display='block';sugg.querySelectorAll('button').forEach(b=>b.onclick=()=>{res[+b.dataset.i].go();sugg.style.display='none';$('#q').blur()})};
 $('#q').onkeydown=e=>{if(e.key==='Escape'){sugg.style.display='none'}if(e.key==='Enter'){const b=sugg.querySelector('button');b&&b.click()}};
