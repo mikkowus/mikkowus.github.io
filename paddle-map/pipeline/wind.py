@@ -1,4 +1,4 @@
-"""Hourly 10 m wind and gusts on a 0.2 degree grid over the mapped area, for the
+"""Hourly 10 m wind and gusts on a 0.25 degree grid over the mapped area, for the
 next ~10 days, from Open-Meteo (free, no key). Writes <WEB_DIR>/data/wind.json.
 The page tries Open-Meteo live first and falls back to this file.
 Run from the repo root:  python pipeline/wind.py"""
@@ -6,7 +6,7 @@ import json, math, os, time, urllib.request, datetime as dt
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.environ.get("WEB_DIR", f"{ROOT}/web")
 # grid must match WIND_GRID in index.html
-LAT0, LON0, STEP, NY, NX = 41.5, -78.7, 0.2, 13, 23
+LAT0, LON0, STEP, NY, NX = 41.5, -78.7, 0.25, 18, 28
 lats = [round(LAT0 + STEP * j, 2) for j in range(NY)]
 lons = [round(LON0 + STEP * i, 2) for i in range(NX)]
 pts = [(la, lo) for la in lats for lo in lons]   # row-major, south to north

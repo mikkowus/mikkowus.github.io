@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 :root{color-scheme:dark;--bg:#0c1512;--panel:rgba(13,22,19,.96);--panel2:#16231e;--line:rgba(255,255,255,.09);--tx:#e9f1ec;--mute:#9db1a6;--acc:#00f5d4;--sel:#ffd166;
---deep:#2ee59d;--ok:#c6e94a;--scrape:#ff9f1c;--shal:#ff3b5c;--purp:#b0358f;--high:#7fd7ff;--canal:#4aa3ff;--lake:#1f5f78;--sheet:0px;--r:14px}
+--deep:#2ee59d;--ok:#ffe14a;--scrape:#ff8616;--shal:#ff3b5c;--purp:#b0358f;--high:#7fd7ff;--canal:#4aa3ff;--lake:#1f5f78;--sheet:0px;--r:14px}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:15px/1.4 Barlow,system-ui,sans-serif;overflow:hidden;-webkit-text-size-adjust:100%}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -103,7 +103,8 @@ select,input[type=text],input[type=date],input[type=number],textarea{background:
 #load i{display:block;height:6px;border-radius:3px;background:var(--acc);width:0;transition:width .2s}
 #load p{margin:0 0 8px}
 #toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:#e9f1ec;color:#0c1512;padding:8px 14px;border-radius:999px;font-weight:600;font-size:14px;z-index:2000;box-shadow:0 6px 20px rgba(0,0,0,.4);opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
-@media (min-width:761px){.leaflet-left{left:416px}}
+#zhint{position:fixed;left:50%;transform:translateX(-50%);bottom:28px;z-index:1000;background:rgba(13,22,19,.92);color:#e9f1ec;border:1px solid rgba(255,255,255,.14);padding:6px 12px;border-radius:999px;font-size:13px;pointer-events:none;display:none;white-space:nowrap}
+@media (min-width:761px){.leaflet-left{left:416px}#zhint{left:calc(50% + 200px)}}
 @media (max-width:760px){
  #side{inset:0;width:auto;display:block;pointer-events:none}
  #top{position:fixed;left:0;right:0;top:0;border-radius:0 0 16px 16px;padding:calc(env(safe-area-inset-top) + 6px) 10px 6px;border-width:0 0 1px}
@@ -118,6 +119,7 @@ select,input[type=text],input[type=date],input[type=number],textarea{background:
  .leaflet-control-zoom{display:none}
  .leaflet-top{top:var(--toph,120px)}
  #toast{top:auto;bottom:calc(var(--sheet) + 14px)}
+ #zhint{bottom:calc(var(--sheet) + 56px)}
 }
 @media (prefers-reduced-motion:reduce){#panel,#load i{transition:none}}
 </style>
@@ -129,7 +131,7 @@ select,input[type=text],input[type=date],input[type=number],textarea{background:
  <div id="top">
   <div class="brand">
    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 20c5-6 9-6 13 0s8 6 13 0" fill="none" stroke="#00f5d4" stroke-width="3" stroke-linecap="round"/><path d="M6 12c4 3 16 3 20 0l-2 4c-4 2-12 2-16 0z" fill="#ffd166"/></svg>
-   <div><h1>Paddle depth map</h1><div class="sub">Central NY to Allegany County · <span id="nhu"></span> watersheds · model run <span id="built"></span></div></div>
+   <div><h1>Paddle depth map</h1><div class="sub">Central NY, Allegany County and the Adirondacks · <span id="nhu"></span> watersheds · model run <span id="built"></span></div></div>
   </div>
   <div class="search"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="#9db1a6" stroke-width="2"/><path d="M15 15l6 6" stroke="#9db1a6" stroke-width="2" stroke-linecap="round"/></svg>
    <input id="q" type="search" placeholder="River, lake, launch or town" autocomplete="off" aria-label="Search"></div>
@@ -149,6 +151,7 @@ select,input[type=text],input[type=date],input[type=number],textarea{background:
   <div class="body" id="body"></div>
  </div>
 </div>
+<div id="zhint" role="status" aria-live="polite"></div>
 <div id="load"><div><p id="lmsg">Loading river data</p><i id="lbar"></i></div></div>
 <div id="toast" role="status"></div>
 <input type="file" id="fpins" accept=".csv,text/csv" hidden>
@@ -195,7 +198,9 @@ async function get(url,size,type='json'){
 function prog(){const p=total?clamp(loaded/total,0,1):0;$('#lbar').style.width=(p*100).toFixed(0)+'%';$('#lmsg').textContent=`Loading river data · ${(loaded/1e6).toFixed(1)} MB`}
 
 // ---------- state
-let D={},P=[],N=0;           // pieces
+let D={},P=[],N=0;           // pieces (grows as cells load; indices never change)
+let XYN=0;const lpMap=new Map();let IX={}; // coords used, river path -> piece ids sorted by distance, column index
+const TILE_Z=9;let CELLS={},TS=0.5;const cellSt=new Map(),minorSt=new Map();let tileBusy=false,minorBusy=false,pending=null;
 let XY,OFF,BB;               // world coords, offsets, bboxes
 let depth,cls,blendA,colIdx; // per piece at current step
 let step=0,steps=[];
@@ -210,7 +215,7 @@ const tracks=store.get('tracks',[]);     // {id,name,date,c:[[la,lo]...],km}
 const spots=store.get('spots',[]);       // spots you marked by long-press: {id,la,lo,type,n,note,date}
 
 // ---------- map
-const map=L.map('map',{zoomControl:true,preferCanvas:true,minZoom:7,maxZoom:16,zoomSnap:.5,wheelPxPerZoomLevel:90,attributionControl:true});
+const map=L.map('map',{zoomControl:true,preferCanvas:true,minZoom:6,maxZoom:16,zoomSnap:.5,wheelPxPerZoomLevel:90,attributionControl:true});
 map.attributionControl.setPrefix(false);
 map.attributionControl.addAttribution('USGS 3DEP, NHDPlus HR · NOAA National Water Model · NYS DEC, State Parks · Overture Maps');
 L.control.scale({imperial:true,metric:true,position:'bottomright'}).addTo(map);
@@ -219,7 +224,7 @@ map.createPane('water').style.zIndex=420;
 map.createPane('pts').style.zIndex=610;
 map.createPane('windf').style.zIndex=300;map.getPane('windf').style.pointerEvents='none';
 map.createPane('windp').style.zIndex=430;map.getPane('windp').style.pointerEvents='none';
-map.setView([42.6,-76.7],8.5);
+map.setView([43.4,-75.2],7.5);
 
 // ---------- base maps: own relief image, or picture tiles (these need a hosted page; the private preview blocks them)
 let reliefLayer=null;
@@ -248,7 +253,7 @@ function setBase(k,first){if(!BASES[k])k='relief';
 function setRiverOp(){map.getPane('water').style.opacity=S.riverOp}
 
 // ---------- wind, Windy style: colour field for speed and moving streaks, from Open-Meteo
-const WIND_GRID={lat0:41.5,lon0:-78.7,step:0.2,nx:23,ny:13}; // must match pipeline/wind.py
+const WIND_GRID={lat0:41.5,lon0:-78.7,step:0.25,nx:28,ny:18}; // must match pipeline/wind.py
 const WCOL=[[0,[98,113,183]],[2,[57,97,159]],[4,[74,148,169]],[6,[77,141,123]],[8,[83,165,83]],[10,[53,159,53]],[12,[167,157,81]],[14,[159,127,58]],[16,[161,108,92]],[19,[129,58,78]],[22,[175,80,136]],[26,[117,74,147]]];
 const wcol=ms=>{let a=WCOL[0],b=WCOL[WCOL.length-1];for(let k=0;k<WCOL.length-1;k++)if(ms>=WCOL[k][0]&&ms<=WCOL[k+1][0]){a=WCOL[k];b=WCOL[k+1];break}
  const f=b[0]>a[0]?clamp((ms-a[0])/(b[0]-a[0]),0,1):1;return a[1].map((v,i)=>Math.round(v+(b[1][i]-v)*f))};
@@ -374,7 +379,7 @@ function view(){const z=map.getZoom(),sc=Math.pow(2,z),tl=map.project(map.contai
  return {z,sc,ox:tl.x,oy:tl.y,x0:tl.x/sc,y0:tl.y/sc,x1:(tl.x+s.x)/sc,y1:(tl.y+s.y)/sc}}
 
 const PAL=[]; // [class][blend] -> color
-const BASE=['#ff3b5c','#ff9f1c','#c6e94a','#2ee59d','#6f7d77','#4aa3ff'];
+const BASE=['#ff3b5c','#ff8616','#ffe14a','#2ee59d','#6f7d77','#4aa3ff'];
 const PURP=[176,53,143];
 const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
 for(let c=0;c<6;c++){PAL[c]=[];for(let b=0;b<5;b++){const a=c===4||c===5?0:b/4*(c===0?0.55:0.8);const h=hex(BASE[c]);PAL[c][b]=`rgb(${h.map((v,i)=>Math.round(v*(1-a)+PURP[i]*a)).join(',')})`}}
@@ -401,7 +406,7 @@ function draw(ctx,r){
  // area outline
  if(D.area){ctx.setLineDash([6,5]);ctx.strokeStyle='rgba(0,245,212,.45)';ctx.lineWidth=1.4;ctx.beginPath();for(const ring of D.area){for(let i=0;i<ring.length;i+=2){const x=X(ring[i]),y=Y(ring[i+1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}}ctx.stroke();ctx.setLineDash([])}
  // rivers: choose visible
- const minDA=z<8.5?150:z<9.5?40:z<10.5?15:0;
+ const minDA=z<TILE_Z?150:z<9.75?40:z<10.5?15:0;
  const vis=[];for(let i=0;i<N;i++){if(P[i].da<minDA||(!S.small&&P[i].da<25))continue;if(inView(BB[i*4],BB[i*4+1],BB[i*4+2],BB[i*4+3]))vis.push(i)}
  const wz=z<9?0.55:z<10?0.75:z<11?1:z<12.5?1.3:1.7;
  const wid=i=>clamp(0.7+Math.log10(P[i].da)*0.85,0.8,4.2)*wz;
@@ -420,7 +425,7 @@ function draw(ctx,r){
  const B=new Map();for(const i of vis){const k=colIdx[i]*100+Math.round(wid(i)*2);(B.get(k)||B.set(k,[]).get(k)).push(i)}
  for(const [k,ids] of B){const ci=Math.floor(k/100);ctx.strokeStyle=PAL[Math.floor(ci/5)][ci%5];ctx.lineWidth=(k%100)/2;ctx.beginPath();for(const i of ids)path(i);ctx.stroke()}
  // tracks
- for(const t of tracks){if(!t.show)continue;ctx.strokeStyle='#ffd166';ctx.lineWidth=2.5;ctx.setLineDash([2,4]);ctx.beginPath();t.c.forEach((p,j)=>{const x=X(wx(p[1])),y=Y(wy(p[0]));j?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();ctx.setLineDash([])}
+ for(const t of tracks){if(!t.show)continue;ctx.strokeStyle='#ffffff';ctx.lineWidth=2.5;ctx.setLineDash([2,4]);ctx.beginPath();t.c.forEach((p,j)=>{const x=X(wx(p[1])),y=Y(wy(p[0]));j?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();ctx.setLineDash([])}
  // obstacles
  if(z>=9.5){for(const o of obst){const x=X(o.x),y=Y(o.y);if(x<-10||y<-10||x>ctx.canvas.width/r+10||y>ctx.canvas.height/r+10)continue;
   ctx.save();ctx.translate(x,y);if(o.t===487){ctx.fillStyle='#fff';ctx.strokeStyle='#000';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(-6,-4);ctx.lineTo(6,-4);ctx.lineTo(0,5);ctx.closePath();ctx.fill();ctx.stroke()}
@@ -474,7 +479,8 @@ function buildStretches(){
   s.da=P[s.ids[s.ids.length-1]].da});
  D.stretches=out;
  // obstacles onto stretches
- for(const o of obst){const h=hit(o.x,o.y,90);if(h!=null){o.piece=h;o.st=P[h].st}}
+ for(const o of obst){o.st=undefined;o.piece=undefined;const ids=o.lp>=0?lpMap.get(o.lp):null;if(!ids)continue;let best=-1,bd=0.4;
+  for(const i of ids){const d=Math.abs(P[i].pos-o.pos);if(d<bd){bd=d;best=i}}if(best>=0){o.piece=best;o.st=P[best].st}}
 }
 function stretchStats(s){
  let good=0,scrape=0,bad=0,nod=0,spots=0,run=0,best=0,bestShoals=0,shoals=0,dams=0;
@@ -500,7 +506,7 @@ function stripCss(ids,bins=60){
 
 // ---------- hit testing
 function hit(x,y,tolPx){const z=map.getZoom(),sc=Math.pow(2,z),tol=tolPx/sc;let best=null,bd=tol*tol;
- const minDA=z<8.5?150:z<9.5?40:z<10.5?15:0;
+ const minDA=z<TILE_Z?150:z<9.75?40:z<10.5?15:0;
  for(let i=0;i<N;i++){if(P[i].da<minDA)continue;if(x<BB[i*4]-tol||x>BB[i*4+2]+tol||y<BB[i*4+1]-tol||y>BB[i*4+3]+tol)continue;
   for(let j=OFF[i];j<OFF[i+1]-2;j+=2){const ax=XY[j],ay=XY[j+1],bx=XY[j+2],by=XY[j+3];const dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy;let t=L2?((x-ax)*dx+(y-ay)*dy)/L2:0;t=clamp(t,0,1);const ex=ax+t*dx-x,ey=ay+t*dy-y,d=ex*ex+ey*ey;if(d<bd){bd=d;best=i}}}
  return best}
@@ -511,7 +517,7 @@ const nearestPiece=(la,lo,px)=>hit(wx(lo),wy(la),px);
 // ---------- markers
 const ptsR=L.canvas({pane:'pts',padding:.3});
 const gLaunch=L.layerGroup(),gPins=L.layerGroup(),gGauge=L.layerGroup(),gReports=L.layerGroup(),gSpots=L.layerGroup();
-const SPT={danger:{l:'Danger',c:'#ff3b5c',g:'!'},launch:{l:'Launch or take-out',c:'#00f5d4',g:'L'},portage:{l:'Portage or carry',c:'#ff9f1c',g:'P'},shallow:{l:'Shallow spot',c:'#c77dff',g:'S'},good:{l:'Good water',c:'#2ee59d',g:'G'},note:{l:'Note',c:'#ffd166',g:'•'}};
+const SPT={danger:{l:'Danger',c:'#ff3b5c',g:'!'},launch:{l:'Launch or take-out',c:'#00f5d4',g:'L'},portage:{l:'Portage or carry',c:'#ff8616',g:'P'},shallow:{l:'Shallow spot',c:'#c77dff',g:'S'},good:{l:'Good water',c:'#2ee59d',g:'G'},note:{l:'Note',c:'#ffd166',g:'•'}};
 const spotIcon=(t,big)=>{const q=t==='drop'?{c:'#ffffff',g:'+'}:(SPT[t]||SPT.note),c=q.c,g=q.g,w=big?30:24;return L.divIcon({className:'dpin',iconSize:[w,w*1.3],iconAnchor:[w/2,w*1.3],
  html:`<svg viewBox="0 0 24 31" width="${w}" height="${w*1.3}"><path d="M12 30C12 30 2 18.5 2 11.5a10 10 0 0 1 20 0C22 18.5 12 30 12 30z" fill="${c}" stroke="#05100c" stroke-width="1.6"/><text x="12" y="15.5" text-anchor="middle" font-size="11" font-weight="800" font-family="Barlow,sans-serif" fill="#05100c">${g}</text></svg>`})};
 let dropM=null;
@@ -520,12 +526,12 @@ function addMarkers(){
  gLaunch.clearLayers();
  for(const l of launches){L.circleMarker([l.la,l.lo],{renderer:ptsR,radius:5.5,color:'#04201b',weight:1.5,fillColor:'#00f5d4',fillOpacity:1}).bindTooltip(esc(l.n)).on('click',()=>openLaunch(l)).addTo(gLaunch)}
  gGauge.clearLayers();
- gauges.forEach((g,gi)=>{const f=gfac[gi];const col=!f?'#9aa6a0':f>1.25?'#4aa3ff':f<0.8?'#ff9f1c':'#e9f1ec';
+ gauges.forEach((g,gi)=>{const f=gfac[gi];const col=!f?'#9aa6a0':f>1.25?'#4aa3ff':f<0.8?'#ff8616':'#e9f1ec';
   L.circleMarker([g.lat,g.lon],{renderer:ptsR,radius:6,color:'#000',weight:1.5,fillColor:col,fillOpacity:1}).bindTooltip('Gauge · '+esc(title(g.name))).on('click',()=>openGauge(gi)).addTo(gGauge)});
  drawPins();drawReports();drawSpots();
 }
-function drawPins(){gPins.clearLayers();pins.forEach((p,i)=>{L.circleMarker([p.la,p.lo],{renderer:ptsR,radius:5,color:'#1a1200',weight:1.5,fillColor:'#ffd166',fillOpacity:1}).bindTooltip(esc(p.n||'Dropped pin')).on('click',()=>openPin(i)).addTo(gPins)})}
-function drawReports(){gReports.clearLayers();for(const r of reports){L.circleMarker([r.la,r.lo],{renderer:ptsR,radius:7,color:'#fff',weight:2,fillColor:RATE[r.rate]?.c||'#999',fillOpacity:1}).bindTooltip('Your report · '+esc(r.date)).on('click',()=>{const k=r.piece!=null&&P[r.piece]?P[r.piece].st:null;if(k!=null)openStretch(k,r.piece)}).addTo(gReports)}}
+function drawPins(){gPins.clearLayers();pins.forEach((p,i)=>{L.circleMarker([p.la,p.lo],{renderer:ptsR,radius:5,color:'#1a1200',weight:1.5,fillColor:'#ffffff',fillOpacity:1}).bindTooltip(esc(p.n||'Dropped pin')).on('click',()=>openPin(i)).addTo(gPins)})}
+function drawReports(){gReports.clearLayers();for(const r of reports){L.circleMarker([r.la,r.lo],{renderer:ptsR,radius:7,color:'#fff',weight:2,fillColor:RATE[r.rate]?.c||'#999',fillOpacity:1}).bindTooltip('Your report · '+esc(r.date)).on('click',()=>{const i=nearestPiece(r.la,r.lo,30);if(i!=null)openStretch(P[i].st,i)}).addTo(gReports)}}
 function syncLayers(){[[gLaunch,S.showLaunch],[gPins,S.showPins],[gGauge,S.showGauges],[gReports,true],[gSpots,true]].forEach(([g,on])=>on?g.addTo(map):g.remove())}
 const title=s=>String(s||'').toLowerCase().replace(/\b(\w)/g,c=>c.toUpperCase()).replace(/\bNy\b/,'NY').replace(/\bAbv\b/,'above').replace(/\bBl\b/,'below').replace(/\bNr\b/,'near');
 
@@ -561,7 +567,7 @@ function renderNow(){
   <div><span class="sw" style="background:var(--deep);box-shadow:0 0 0 3px var(--high)"></span>blue glow: above bankfull flow</div>
   <div><span class="sw" style="background:var(--canal)"></span>canal or lake-fed channel, always deep</div>
   <div><svg width="30" height="12" aria-hidden="true"><rect x="9" y="3.5" width="12" height="5" fill="#fff" stroke="#000"/></svg>dam &nbsp;<svg width="16" height="12" aria-hidden="true"><path d="M2 2h12L8 11z" fill="#fff" stroke="#000"/></svg>waterfall</div>
-  <div><svg width="30" height="14" aria-hidden="true"><circle cx="15" cy="7" r="5" fill="#00f5d4" stroke="#04201b" stroke-width="1.5"/></svg>public launch &nbsp;<svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="#ffd166" stroke="#1a1200" stroke-width="1.5"/></svg>your pin</div>
+  <div><svg width="30" height="14" aria-hidden="true"><circle cx="15" cy="7" r="5" fill="#00f5d4" stroke="#04201b" stroke-width="1.5"/></svg>public launch &nbsp;<svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="#ffffff" stroke="#1a1200" stroke-width="1.5"/></svg>your pin</div>
  </div>
  <h3>Map</h3>
  <div class="btns" role="group" aria-label="Background map">${Object.entries(BASES).map(([k,b])=>`<button class="btn" data-base="${k}" aria-pressed="${S.base===k}" ${baseBroken[k]?'disabled title="Not available on this page"':''}>${b.l}</button>`).join('')}</div>
@@ -603,7 +609,7 @@ function renderStr(){
   <div class="t">${km(s.len)} km long · ${a.pct}% at ${Math.round(S.minD/2.54)} in+ · ${a.spots} shallow spot${a.spots===1?'':'s'}${a.dams?` · ${a.dams} dam${a.dams>1?'s':''}`:''}</div></button>`}).join('')||'<p class="mute">No named stretches in view. Zoom out or untick "Only what\'s in view".</p>'}</div>`;
 }
 function renderMine(){
- const scout=D.stretches.filter(s=>(marks[s.key]||{}).scout),pad=D.stretches.filter(s=>(marks[s.key]||{}).paddle);
+ const scout=Object.entries(marks).filter(([k,m])=>m.scout).map(([k,m])=>{const s=D.stretches.find(x=>x.key===k);return {key:k,k:s?s.k:-1,name:s?s.name:m.n,len:s?s.len:null,m}});
  const seenKeys=new Set();const dedupe=a=>a.filter(s=>!seenKeys.has(s.key)&&seenKeys.add(s.key));
  return `<h2>Your spots, trips and notes</h2>
  <div class="warn">Everything here stays in this browser on this device. None of it is uploaded or published.</div>
@@ -621,7 +627,7 @@ function renderMine(){
  <h3>Trip reports · ${reports.length}</h3>
  <div class="list">${reports.slice().reverse().map(r=>`<button class="it" data-rep="${r.id}"><div class="n"><span>${esc(r.where||'Report')}</span><em style="color:${RATE[r.rate]?.c}">${esc(RATE[r.rate]?.l||'')}</em></div><div class="t">${esc(r.date)}${r.felt?` · felt like ${esc(r.felt)} in`:''}${r.note?' · '+esc(r.note):''}</div></button>`).join('')||'<p class="mute">Click a river and use "Log a trip report" after a paddle.</p>'}</div>
  <h3>To scout · ${scout.length}</h3>
- <div class="list">${dedupe(scout).map(s=>`<button class="it" data-st="${s.k}"><div class="n"><span>${esc(s.name||'Unnamed stream')}</span><em>${km(s.len)} km</em></div></button>`).join('')||'<p class="mute">Mark a stretch "to scout" from its card.</p>'}</div>
+ <div class="list">${dedupe(scout).map(s=>`<button class="it" data-mk="${esc(s.key)}"><div class="n"><span>${esc(s.name||'Unnamed stream')}</span><em>${s.len!=null?km(s.len)+' km':''}</em></div></button>`).join('')||'<p class="mute">Mark a stretch "to scout" from its card.</p>'}</div>
  <h3>Back up or move to another device</h3>
  <div class="btns"><button class="btn" id="bcopy">Copy my data</button><button class="btn" id="bpaste">Paste data</button></div>
  <div id="pastebox"></div>`;
@@ -631,7 +637,7 @@ function renderHow(){
  const hu=(D.meta.hu8||[]).map(h=>esc(h[1])).join(', ');
  const ex=`<span class="mono">`, xe=`</span>`;
  return `<div class="notes"><h2>How the depth is worked out</h2>
- <p>This map covers ${(D.meta.hu8||[]).length} watersheds from the Susquehanna headwaters and Oneida Lake west through the Finger Lakes, the Genesee valley, the Southern Tier and Allegany County: ${hu}. It does not measure any river. It estimates how deep each river is at its shallow spots from four things: how big the river is, how steep it is, how much water is flowing, and what the nearest USGS gauge says right now. It has not yet learned from anyone's trips.</p>
+ <p>This map covers ${(D.meta.hu8||[]).length} watersheds across central and northern New York, from Allegany County and the Southern Tier through the Finger Lakes, the Mohawk valley and the Black River to the Adirondacks, the St. Lawrence rivers and Lake Champlain: ${hu}. Big rivers and lakes show at any zoom. Creeks and small ponds load for the part of the map you're looking at once you zoom in, which keeps the page quick on a phone. It does not measure any river. It estimates how deep each river is at its shallow spots from four things: how big the river is, how steep it is, how much water is flowing, and what the nearest USGS gauge says right now. It has not yet learned from anyone's trips.</p>
 
  <h3>1. Which water is on the map</h3>
  <p>The rivers come from the USGS high-resolution river network (NHDPlus HR, the 1:24,000 map of every stream). I keep every stream that drains at least 8 km² (about 3 square miles), plus canals. Each river is cut into pieces about 250 m long (about 800 ft), and every piece gets its own depth. Lakes and ponds are drawn but not scored yet. Dams and waterfalls come from the same USGS data.</p>
@@ -680,8 +686,8 @@ function renderHow(){
  <h3>6. Colours</h3>
  <ul>
  <li><b>Red:</b> under your minimum (${Math.round(S.minD/2.54)} in now), you'll be walking.</li>
- <li><b>Yellow:</b> minimum to 1 ft, you'll scrape.</li>
- <li><b>Light green:</b> 1 ft to your good depth (${Math.round(S.goodD/2.54)} in now).</li>
+ <li><b>Orange:</b> minimum to 1 ft, you'll scrape.</li>
+ <li><b>Yellow:</b> 1 ft to your good depth (${Math.round(S.goodD/2.54)} in now).</li>
  <li><b>Green:</b> good depth or more at the shallow spots.</li>
  </ul>
  <p>The purple-red blend shows how often the shallows come. For each piece I look 2.5 km upstream and 2.5 km downstream on the same river and count what share of that 5 km is red. Up to 15% red, the colour stays as it is: an occasional shoal you can step over. From 15% to 60% red, the colour shifts step by step toward purple-red, and at 60% or more it is fully purple-red: shallows every few minutes. This is your rule of "a few shoals are fine, constant scraping is terrible" turned into a number.</p>
@@ -715,7 +721,7 @@ function renderHow(){
 }
 
 // ---------- detail cards
-const RATE={great:{l:'Great',c:'#2ee59d'},fine:{l:'Fine, a few scrapes',c:'#c6e94a'},shallow:{l:'Too shallow',c:'#ff3b5c'},high:{l:'Too high or pushy',c:'#7fd7ff'},blocked:{l:'Blocked (wood, dam)',c:'#ff9f1c'}};
+const RATE={great:{l:'Great',c:'#2ee59d'},fine:{l:'Fine, a few scrapes',c:'#ffe14a'},shallow:{l:'Too shallow',c:'#ff3b5c'},high:{l:'Too high or pushy',c:'#7fd7ff'},blocked:{l:'Blocked (wood, dam)',c:'#ff8616'}};
 function sparkSvg(i){
  const p=P[i],w=360,h=96,pad=18,vals=steps.map(t=>{const d=dAt(i,t);return isFinite(d)?d:0});
  const mx=Math.max(S.goodD*1.15,...vals)*1.05,X=k=>pad+k*(w-2*pad)/(vals.length-1),Y=d=>h-14-(d/mx)*(h-24);
@@ -806,9 +812,9 @@ function openStretch(k,piece){
   <label>Notes<textarea id="rnote" rows="2" placeholder="Strainers, launch notes, where it got scrapy"></textarea></label>
   <button class="btn pri" type="submit">Save report</button></form>`;
  render();
- detail.piece=piece;detail.k=k;
- $('#mpad').onclick=()=>{const m=marks[s.key]||(marks[s.key]={});m.paddle=!m.paddle;store.set('marks',marks);openStretch(k,piece)};
- $('#mscout').onclick=()=>{const m=marks[s.key]||(marks[s.key]={});m.scout=!m.scout;store.set('marks',marks);openStretch(k,piece)};
+ detail.piece=piece;detail.k=k;detail.n=s.ids.length;
+ $('#mpad').onclick=()=>{const m=marks[s.key]||(marks[s.key]={});Object.assign(m,{n:s.name||'',la:+p.la.toFixed(5),lo:+p.lo.toFixed(5)});m.paddle=!m.paddle;store.set('marks',marks);openStretch(k,piece)};
+ $('#mscout').onclick=()=>{const m=marks[s.key]||(marks[s.key]={});Object.assign(m,{n:s.name||'',la:+p.la.toFixed(5),lo:+p.lo.toFixed(5)});m.scout=!m.scout;store.set('marks',marks);openStretch(k,piece)};
  $('#frep').onsubmit=e=>{e.preventDefault();
   const r={id:Date.now().toString(36),date:$('#rdate').value||today(),rate:$('#rrate').value,felt:$('#rfelt').value||'',note:$('#rnote').value.trim(),
    la:+p.la.toFixed(5),lo:+p.lo.toFixed(5),piece,fid:p.fid,pos:p.pos,key:s.key,where:s.name||'Unnamed stream',model:Math.round(d),modelRun:D.meta.times[0],saved:new Date().toISOString()};
@@ -862,21 +868,30 @@ function openGauge(gi){const g=gauges[gi],f=gfac[gi];sel=null;redraw();
  <div class="mute">${g.tobs?'Reading from '+esc(new Date(g.tobs).toLocaleString())+'. ':''}River pieces on the same river within a factor of 3 in drainage area use this correction.</div>
  <div class="btns"><a class="btn pri" href="${usgs(g.site)}" target="_blank" rel="noopener">Live gauge page</a></div>`;
  render();openSheet()}
+function lakeWind(k){if(!W.d){if(lakeWind.done)return '';if(!lakeWind.asked){lakeWind.asked=1;Promise.resolve(loadWind()).catch(()=>{}).then(()=>{lakeWind.done=1;if(detail&&detail.lake===k)openLake(k)})}return '<div class="mute">Loading wind…</div>'}
+ const w=windAt(k.lo,k.la,W.ti);if(!w)return '';const sp=Math.hypot(w.u,w.v);
+ const a=map.unproject([k.bb[0],k.bb[1]],0),b=map.unproject([k.bb[2],k.bb[3]],0);const F=Math.max(crowMi(a.lat,a.lng,a.lat,b.lng),crowMi(a.lat,a.lng,b.lat,a.lng));
+ const U=Math.max(sp,w.g*0.7),hs=0.0016*U*Math.sqrt(F/9.81),inch=hs*39.37;
+ return `<div class="facts"><div><span>Wind ${step===0?'now':'then'}</span><b>${esc(windText(k.lo,k.la))}</b></div><div><span>Longest open stretch</span><b>${fmtMi(F)}</b></div>
+  <div><span>Waves at the far shore, rough guess</span><b>${inch<2?'under 2 in':inch<24?Math.round(inch)+' in':(inch/12).toFixed(1)+' ft'}</b></div></div>
+  <div class="mute">Waves build with wind and with how much open water the wind crosses. The guess uses the lake's longest side, so a sheltered bay will be calmer. Use the time slider for later hours.</div>`}
 function openLake(k){sel=null;redraw();const c=map.getCenter();
  detail=()=>`<button class="back" id="bback">‹ Back</button><div class="kick">${k.ft===436?'Reservoir':'Lake or pond'} · ${k.area>=1?k.area.toFixed(1):k.area.toFixed(2)} km²</div><h2>${esc(k.n||'Unnamed water')}</h2>
- <p>Deep enough to paddle. Wind and waves are what matter here, and those aren't in the map yet.</p>
+ <p>Deep enough to paddle. Wind and waves are what matter on open water.</p>${lakeWind(k)}
  <div class="btns"><a class="btn" href="${gmaps(k.la,k.lo)}" target="_blank" rel="noopener">Google Maps</a><a class="btn" href="${strava(k.la,k.lo,13)}" target="_blank" rel="noopener">Strava heatmap here</a></div>`;
- render();openSheet()}
+ detail.lake=k;render();openSheet()}
 
 function bind(){
  body.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{const s=D.stretches[+b.dataset.st];const pc=b.dataset.pc!=null?+b.dataset.pc:null;fitStretch(s);openStretch(s.k,pc)});
  body.querySelectorAll('[data-spot]').forEach(b=>b.onclick=()=>{const o=spots.find(x=>x.id===b.dataset.spot);if(!o)return;map.setView([o.la,o.lo],Math.max(map.getZoom(),14));openSaved(o.id)});
  body.querySelectorAll('[data-tr]').forEach(b=>b.onclick=()=>{const t=tracks[+b.dataset.tr];t.show=true;map.fitBounds(L.latLngBounds(t.c),{padding:[40,40]});redraw()});
+ body.querySelectorAll('[data-mk]').forEach(b=>b.onclick=()=>{const key=b.dataset.mk,m=marks[key]||{},s=D.stretches.find(x=>x.key===key);
+  if(s){fitStretch(s);openStretch(s.k);return}const i=key.indexOf('|');if(m.la!=null){pending={t:'r',lp:+key.slice(0,i),name:key.slice(i+1)};map.setView([m.la,m.lo],12)}else toast('Zoom to that river to load it')});
  body.querySelectorAll('[data-rep]').forEach(b=>b.onclick=()=>{const r=reports.find(x=>x.id===b.dataset.rep);if(!r)return;map.setView([r.la,r.lo],Math.max(map.getZoom(),13));const i=nearestPiece(r.la,r.lo,30);if(i!=null)openStretch(P[i].st,i)});
  const on=(id,ev,fn)=>{const e=document.getElementById(id);if(e)e[ev]=fn};
  on('bback','onclick',()=>{detail=null;sel=null;if(dropM){dropM.remove();dropM=null}redraw();render()});
  const ck=(id,key,after)=>on(id,'onchange',e=>{S[key]=e.target.checked;saveS();after&&after()});
- ck('cgauge','gauge',()=>{applyStep();redraw();render()});ck('cblend','blend',()=>{applyStep();redraw()});ck('csmall','small',redraw);ck('croads','showRoads',redraw);
+ ck('cgauge','gauge',()=>{applyStep();redraw();render()});ck('cblend','blend',()=>{applyStep();redraw()});ck('csmall','small',redraw);ck('croads','showRoads',()=>{redraw();loadMinor()});
  ck('claunch','showLaunch',syncLayers);ck('cpins','showPins',syncLayers);ck('cgauges','showGauges',syncLayers);
  const num=(id,key)=>on(id,'onchange',e=>{const v=parseFloat(e.target.value);if(!isFinite(v))return;S[key]=Math.round(v*2.54);if(S.goodD<=S.minD+5)S.goodD=S.minD+15;saveS();applyStep();redraw();render()});
  num('smin','minD');num('sgood','goodD');
@@ -925,15 +940,18 @@ $('#fgpx').onchange=async e=>{for(const f of e.target.files){try{
 // ---------- search
 const sugg=$('#sugg');let IDX=[];
 function buildIndex(){
- const seen=new Map();for(const s of D.stretches){if(!s.name)continue;const o=seen.get(s.name);if(!o||s.len>o.len)seen.set(s.name,s)}
- IDX=[...[...seen.values()].map(s=>({t:'River',c:'#2ee59d',n:s.name,sb:km(s.len)+' km',go:()=>{fitStretch(s);openStretch(s.k)}})),
-  ...lakes.filter(k=>k.n).map(k=>({t:'Lake',c:'#4aa3ff',n:k.n,sb:k.area.toFixed(1)+' km²',go:()=>{map.setView([k.la,k.lo],Math.max(12,map.getZoom()));openLake(k)}})),
+ const NM=D.names||{r:[],l:[]};
+ IDX=[...NM.r.sort((a,b)=>b[6]-a[6]).map(([n,lp,w,s2,e,nn,len])=>({t:'River',c:'#2ee59d',n,sb:km(len)+' km',go:()=>{pending={t:'r',lp,name:n};map.fitBounds([[s2,w],[nn,e]],{padding:[40,40],maxZoom:13});tryPending()}})),
+  ...NM.l.map(([n,la,lo,a])=>({t:'Lake',c:'#4aa3ff',n,sb:(a>=1?a.toFixed(1):a.toFixed(2))+' km²',go:()=>{pending={t:'l',name:n,la,lo};map.setView([la,lo],Math.max(a>20?10:a>2?11.5:13,map.getZoom()));tryPending()}})),
   ...launches.map(l=>({t:'Launch',c:'#00f5d4',n:l.n,sb:l.w,go:()=>{map.setView([l.la,l.lo],14);openLaunch(l)}})),
   ...towns.filter(t=>t.c!=='hamlet').map(t=>({t:'Town',c:'#e9f1ec',n:t.n,sb:t.c,go:()=>map.setView([t.la,t.lo],12)})),
   ...towns.filter(t=>t.c==='hamlet').map(t=>({t:'Town',c:'#c9d4ce',n:t.n,sb:'hamlet',go:()=>map.setView([t.la,t.lo],13)}))];
 }
+function tryPending(){if(!pending)return;const q=pending;
+ if(q.t==='r'){let best=null;for(const s of D.stretches)if(s.lp===q.lp&&s.name===q.name&&(!best||s.len>best.len))best=s;if(best){pending=null;openStretch(best.k)}}
+ else{let best=null,bd=3;for(const k of lakes){if(k.n!==q.name)continue;const d=crowMi(q.la,q.lo,k.la,k.lo)/1000;if(d<bd){bd=d;best=k}}if(best){pending=null;openLake(best)}}}
 $('#q').oninput=()=>{const q=$('#q').value.trim().toLowerCase();if(q.length<2){sugg.style.display='none';return}
- const pinsIdx=pins.map((p,i)=>({t:'Pin',c:'#ffd166',n:p.n||'Dropped pin',sb:'your pin',go:()=>{map.setView([p.la,p.lo],14);openPin(i)}}));
+ const pinsIdx=pins.map((p,i)=>({t:'Pin',c:'#ffffff',n:p.n||'Dropped pin',sb:'your pin',go:()=>{map.setView([p.la,p.lo],14);openPin(i)}}));
  const res=[...IDX,...pinsIdx].filter(x=>x.n&&x.n.toLowerCase().includes(q)).sort((a,b)=>(b.n.toLowerCase().startsWith(q)-a.n.toLowerCase().startsWith(q))).slice(0,12);
  sugg.innerHTML=res.map((r,i)=>`<button data-i="${i}" role="option"><span class="ic" style="background:${r.c}">${r.t[0]}</span><span><div>${esc(r.n)}</div><div class="sb">${esc(r.t)}${r.sb?' · '+esc(r.sb):''}</div></span></button>`).join('')||'<div class="mute" style="padding:10px 12px">Nothing by that name in the mapped area yet</div>';
  sugg.style.display='block';sugg.querySelectorAll('button').forEach(b=>b.onclick=()=>{res[+b.dataset.i].go();sugg.style.display='none';$('#q').blur()})};
@@ -945,7 +963,8 @@ map.on('click',e=>{if(Date.now()<noClickUntil)return;const x=wx(e.latlng.lng),y=
  if(i!=null){openStretch(P[i].st,i);return}const k=lakeAt(x,y);if(k){openLake(k);return}
  if(dropM){dropM.remove();dropM=null}
  if(detail){detail=null;sel=null;redraw();render()}});
-map.on('moveend',()=>{if(!detail&&(tab==='now'||tab==='str'))render()});
+map.on('moveend',()=>{if(!detail&&(tab==='now'||tab==='str'))render();loadView();loadMinor();saveView()});
+map.on('dragstart',()=>{pending=null});
 map.on('contextmenu',e=>{if(e.originalEvent)e.originalEvent.preventDefault();dropPin(e.latlng)});
 (function(){const el=map.getContainer();let tm=null,x0=0,y0=0,t0=0;
  const clear=()=>{if(tm){clearTimeout(tm);tm=null}};
@@ -972,57 +991,95 @@ if(phone())setSheet(118);addEventListener('resize',()=>{topH();if(phone()&&!shee
  $('#grab').onclick=()=>{if(phone())setSheet(sheetH<innerHeight*0.4?innerHeight*0.55:118)}}
 
 // ---------- time slider
-$('#t').oninput=e=>{step=+e.target.value;applyStep();redraw();if(W.d){W.ti=windTi();windField.redraw()}if(detail&&detail.k!=null)openStretch(detail.k,detail.piece);else render()};
+$('#t').oninput=e=>{step=+e.target.value;applyStep();redraw();if(W.d){W.ti=windTi();windField.redraw()}if(detail&&detail.k!=null)openStretch(detail.k,detail.piece);else if(detail&&detail.lake)openLake(detail.lake);else render()};
+
+// ---------- loading by view: big rivers always, creeks and small lakes per 0.5-degree cell once zoomed in
+function hint(){const el=$('#zhint');if(!el||!N)return;const z=map.getZoom();
+ const any=Object.keys(CELLS).length&&wantCells(true).length;
+ const t=tileBusy?'Loading creeks and small lakes…':z<TILE_Z&&any?'Zoom in to see creeks and small lakes':'';el.textContent=t;el.style.display=t?'block':'none'}
+function wantCells(all){const b=map.getBounds().pad(0.15),out=[];
+ for(let cx=Math.floor(b.getWest()/TS);cx<=Math.floor(b.getEast()/TS);cx++)for(let cy=Math.floor(b.getSouth()/TS);cy<=Math.floor(b.getNorth()/TS);cy++){const k=cx+'_'+cy;if(CELLS[k]&&CELLS[k][0]+CELLS[k][1]>0&&(all||!cellSt.has(k)))out.push(k)}
+ return out}
+async function loadView(){if(!N)return;if(tileBusy||map.getZoom()<TILE_Z){hint();return}
+ const ks=wantCells().filter(k=>!cellSt.has(k));if(!ks.length){hint();return}
+ tileBusy=true;ks.forEach(k=>cellSt.set(k,1));hint();
+ const res=await Promise.all(ks.map(k=>fetch('data/t/'+k+'.json').then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).catch(()=>{cellSt.delete(k);return null})));
+ const rows=[],lk=[],rd=[];for(const j of res){if(!j)continue;for(const r of j.p)rows.push(r);for(const r of j.l||[])lk.push(r);for(const r of j.r||[])rd.push(r)}
+ for(const k of ks)if(cellSt.get(k)===1)cellSt.set(k,2);
+ if(rows.length||lk.length||rd.length){addPieces(rows);addLakes(lk);roads.tertiary.push(...decRoads(rd));afterIngest()}
+ tileBusy=false;hint();if(res.some(j=>!j))toast("Some river data didn't load. Move the map to try again.");else setTimeout(loadView,0)}
+async function loadMinor(){if(!N||minorBusy||map.getZoom()<12.5||!S.showRoads)return;
+ const ks=wantCells(true).filter(k=>CELLS[k][2]&&!minorSt.has(k));if(!ks.length)return;minorBusy=true;ks.forEach(k=>minorSt.set(k,1));
+ const res=await Promise.all(ks.map(k=>fetch('data/t/m_'+k+'.json').then(r=>r.ok?r.json():null).catch(()=>{minorSt.delete(k);return null})));
+ for(const j of res)if(j)roads.minor.push(...decRoads(j));minorBusy=false;redraw();setTimeout(loadMinor,0)}
+function growA(a,n,C){if(a&&a.length>=n)return a;const b=new C(Math.max(n,Math.ceil((a?a.length:0)*1.5)));if(a)b.set(a);return b}
+function addPieces(rows){const n0=N,add=rows.length;if(!add)return;const ix=IX;
+ let tot=0;const dec=rows.map(r=>{const a=decLine(r[0]);tot+=a.length;return a});
+ XY=growA(XY,XYN+tot,Float64Array);OFF=growA(OFF,n0+add+1,Uint32Array);BB=growA(BB,(n0+add)*4,Float64Array);
+ depth=growA(depth,n0+add,Float32Array);cls=growA(cls,n0+add,Uint8Array);blendA=growA(blendA,n0+add,Uint8Array);colIdx=growA(colIdx,n0+add,Uint8Array);
+ const touched=new Set();
+ for(let k=0;k<add;k++){const i=n0+k,r=rows[k],a=dec[k];XY.set(a,XYN);OFF[i]=XYN;XYN+=a.length;BB.set(bbOf(a),i*4);
+  const mid=Math.floor(a.length/4)*2,ll=map.unproject([a[mid],a[mid+1]],0);
+  const p={name:r[ix.name],da:r[ix.da],slope:r[ix.slope],k:r[ix.k],qthr:r[ix.qthr],fi:r[ix.fi],kc:r[ix.kc],qbf:r[ix.qbf],p6:r[ix.p6],p12:r[ix.p12],canal:r[ix.canal],gauge:r[ix.gauge],
+   seff:r[ix.seff],qmean:r[ix.qmean],fid:r[ix.fid],lp:r[ix.lp],pos:r[ix.pos],la:ll.lat,lo:ll.lng};
+  const q=Q[p.fi];p.qnow=q&&q[0]!=null?q[0]:null;P.push(p);
+  let l=lpMap.get(p.lp);if(!l)lpMap.set(p.lp,l=[]);l.push(i);touched.add(p.lp)}
+ N=n0+add;OFF[N]=XYN;
+ for(const lp of touched)lpMap.get(lp).sort((x,y)=>P[x].pos-P[y].pos);
+ D.lpIdx=[...lpMap.values()]}
+function addLakes(lk){if(!lk.length)return;for(const k of lk){const r=k[0].map(poly=>decLine(poly[0]));const bb=bbOf(r[0]);for(const q of r.slice(1)){const b=bbOf(q);bb[0]=Math.min(bb[0],b[0]);bb[1]=Math.min(bb[1],b[1]);bb[2]=Math.max(bb[2],b[2]);bb[3]=Math.max(bb[3],b[3])}
+  const cx=(bb[0]+bb[2])/2,cy=(bb[1]+bb[3])/2,ll=map.unproject([cx,cy],0);lakes.push({r,bb,n:k[1],area:k[2],ft:k[3],cx,cy,la:ll.lat,lo:ll.lng})}
+ lakes.sort((a,b)=>b.area-a.area)}
+const decRoads=a=>a.map(r=>{const c=decLine(r[0]);return {c,bb:bbOf(c),lv:r[1],n:r[2]}});
+function afterIngest(){applyStep();buildStretches();
+ if(sel&&sel.ids&&sel.ids.length){const s=D.stretches[P[sel.ids[0]].st];if(s)sel=s}
+ if(detail&&detail.k!=null&&detail.piece!=null){const s=D.stretches[P[detail.piece].st];detail.k=s.k;if(s.ids.length!==detail.n)openStretch(s.k,detail.piece)}
+ else if(!detail&&(tab==='now'||tab==='str'))render();
+ tryPending();redraw()}
+let svT=0;function saveView(){clearTimeout(svT);svT=setTimeout(()=>{const c=map.getCenter();store.set('view',[+c.lat.toFixed(4),+c.lng.toFixed(4),map.getZoom()])},400)}
+async function fixOldKeys(){if(store.get('keysV',1)>=2)return;const ks=Object.keys(marks);
+ if(ks.length||reports.some(r=>r.key)){try{const m=await (await fetch('data/lpmap_v1.json')).json();
+  const fix=k=>{const i=k.indexOf('|');const v=i>0?m[k.slice(0,i)]:null;return v!=null?v+k.slice(i):k};
+  for(const k of ks){const nk=fix(k);if(nk!==k){marks[nk]=Object.assign(marks[nk]||{},marks[k]);delete marks[k]}}
+  reports.forEach(r=>{if(r.key)r.key=fix(r.key)});store.set('marks',marks);store.set('reports',reports)}catch(e){return}}
+ store.set('keysV',2)}
 
 // ---------- decode
 function decLine(c){const n=c.length,out=new Float64Array(n);let x=0,y=0;for(let i=0;i<n;i+=2){x+=c[i];y+=c[i+1];out[i]=wx(x/1e5);out[i+1]=wy(y/1e5)}return out}
 function bbOf(a){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(let i=0;i<a.length;i+=2){if(a[i]<x0)x0=a[i];if(a[i]>x1)x1=a[i];if(a[i+1]<y0)y0=a[i+1];if(a[i+1]>y1)y1=a[i+1]}return [x0,y0,x1,y1]}
 
 async function main(){
- const [pc,nowj,meta,gj,lk,ob,lj,tw,rm,rt,ar,rel]=await Promise.all([
-  get('data/pieces.json',1.4e7),get('data/now.json',1.3e6),get('data/meta.json',800),get('data/gauges.json',1e4),get('data/lakes.json',3e5),get('data/obstacles.json',8e3),
-  get('data/launches_public.json',1.4e4),get('data/towns.json',1.7e5),get('data/roads_major.json',5.6e5),get('data/roads_tertiary.json',5.7e5),
-  get('data/area.geojson',8e4),get('data/relief.webp',6.3e5,'blob')]);
+ const [pc,nowj,meta,gj,lk,ob,lj,tw,rm,ar,nmj]=await Promise.all([
+  get('data/overview.json',3e6),get('data/now.json',1.5e6),get('data/meta.json',4e3),get('data/gauges.json',3e4),get('data/lakes.json',4e5),get('data/obstacles.json',2e4),
+  get('data/launches_public.json',3e4),get('data/towns.json',3e5),get('data/roads_major.json',8e5),get('data/area.geojson',1.5e5),get('data/names.json',6e5)]);
+ D.names=nmj;if(meta.tiles){TS=meta.tiles.size;CELLS=meta.tiles.cells}
  meta.times=nowj.times;meta.nowBuilt=nowj.built;D.meta=meta;Q=nowj.q;$('#built').textContent=new Date(meta.times[0].replace(' ','T')+'Z').toLocaleDateString([], {month:'short',day:'numeric'});
  // relief image
  const rb=meta.relief||[[41.85,-77.95],[43.75,-74.55]];$('#nhu').textContent=(meta.hu8||[]).length;
- reliefLayer=L.imageOverlay(URL.createObjectURL(rel),rb,{pane:'relief',opacity:1,interactive:false});
+ reliefLayer=L.tileLayer('data/relief/{z}/{x}/{y}.webp',{pane:'relief',minNativeZoom:(meta.reliefZ||[6,11])[0],maxNativeZoom:(meta.reliefZ||[6,11])[1],bounds:L.latLngBounds(rb),
+  errorTileUrl:'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',attribution:'',keepBuffer:3});
  // pieces
- const C=pc.cols,ix=Object.fromEntries(C.map((c,i)=>[c,i]));N=pc.rows.length;
- let tot=0;for(const r of pc.rows)tot+=r[0].length;XY=new Float64Array(tot);OFF=new Uint32Array(N+1);BB=new Float64Array(N*4);
- let o=0;P=new Array(N);
- for(let i=0;i<N;i++){const r=pc.rows[i],a=decLine(r[0]);XY.set(a,o);OFF[i]=o;o+=a.length;const b=bbOf(a);BB.set(b,i*4);
-  const mid=Math.floor(a.length/4)*2;
-  P[i]={name:r[ix.name],da:r[ix.da],slope:r[ix.slope],k:r[ix.k],qthr:r[ix.qthr],fi:r[ix.fi],kc:r[ix.kc],qbf:r[ix.qbf],p6:r[ix.p6],p12:r[ix.p12],canal:r[ix.canal],gauge:r[ix.gauge],
-   seff:r[ix.seff],qmean:r[ix.qmean],fid:r[ix.fid],lp:r[ix.lp],pos:r[ix.pos],
-   la:map.unproject([a[mid],a[mid+1]],0).lat,lo:map.unproject([a[mid],a[mid+1]],0).lng}}
- OFF[N]=o;pc.rows=null;
- for(const p of P){const r=Q[p.fi];p.qnow=r&&r[0]!=null?r[0]:null}
- const lpMap=new Map();for(let i=0;i<N;i++){const l=P[i].lp;(lpMap.get(l)||lpMap.set(l,[]).get(l)).push(i)}
- D.lpIdx=[...lpMap.values()].map(a=>a.sort((x,y)=>P[x].pos-P[y].pos));
- depth=new Float32Array(N);cls=new Uint8Array(N);blendA=new Uint8Array(N);colIdx=new Uint8Array(N);
+ IX=Object.fromEntries(pc.cols.map((c,i)=>[c,i]));addPieces(pc.rows);pc.rows=null;
  // gauges
- gauges=gj;for(const g of gauges){const p=P[g.piece];g.qmodel=p&&p.qnow!=null?p.qnow:null;const o=nowj.gauges&&nowj.gauges[g.site];if(o){g.qobs=o[0];g.tobs=o[1]}}
+ gauges=gj;for(const g of gauges){const r=Q[g.fi];g.qmodel=r&&r[0]!=null?r[0]:null;const o=nowj.gauges&&nowj.gauges[g.site];if(o){g.qobs=o[0];g.tobs=o[1]}}
  gfac=gauges.map(g=>g.qobs!=null&&g.qmodel>0?clamp(g.qobs/g.qmodel,0.25,4):0);
  // lakes
- lakes=lk.map(k=>{const r=k[0].map(poly=>decLine(poly[0]));const bb=bbOf(r[0]);for(const q of r.slice(1)){const b=bbOf(q);bb[0]=Math.min(bb[0],b[0]);bb[1]=Math.min(bb[1],b[1]);bb[2]=Math.max(bb[2],b[2]);bb[3]=Math.max(bb[3],b[3])}
-  const cx=(bb[0]+bb[2])/2,cy=(bb[1]+bb[3])/2,ll=map.unproject([cx,cy],0);return {r,bb,n:k[1],area:k[2],ft:k[3],cx,cy,la:ll.lat,lo:ll.lng}}).sort((a,b)=>b.area-a.area);
- obst=ob.map(o=>({x:wx(o[1]),y:wy(o[0]),t:o[2],n:o[3]}));
+ lakes=[];addLakes(lk);
+ obst=ob.map(o=>({x:wx(o[1]),y:wy(o[0]),t:o[2],n:o[3],lp:o[4],pos:o[5]}));
  const mb=meta.bounds;launches=lj.filter(l=>l[0]>mb[1]-0.05&&l[0]<mb[3]+0.05&&l[1]>mb[0]-0.05&&l[1]<mb[2]+0.05).map(l=>({la:l[0],lo:l[1],n:l[2]||l[3]||'Launch',w:l[3]||'',a:l[4]||'',src:l[5]}));
  const CR={city:0,town:1,village:2,hamlet:3};
  towns=tw.filter(t=>CR[t[4]]!=null).map(t=>({la:t[0],lo:t[1],x:wx(t[1]),y:wy(t[0]),n:t[2],c:t[4],p:t[5]})).sort((a,b)=>CR[a.c]-CR[b.c]||b.p-a.p);
- const rd=a=>a.map(r=>{const c=decLine(r[0]);return {c,bb:bbOf(c),lv:r[1],n:r[2]}});
- roads.major=rd(rm);roads.tertiary=rd(rt);
+ roads.major=decRoads(rm);roads.tertiary=[];roads.minor=[];
  D.area=ar.features.flatMap(f=>(f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates).flatMap(poly=>poly.map(ring=>{const a=new Float64Array(ring.length*2);ring.forEach((p,j)=>{a[j*2]=wx(p[0]);a[j*2+1]=wy(p[1])});return a})));
  // time steps
  steps=meta.times.map((t,i)=>i);
  $('#t').max=steps.length-1;
  applyStep();buildStretches();buildIndex();
  can.addTo(map);setBase(S.base,true);setRiverOp();if(S.wind)setWind(true);addMarkers();syncLayers();
- map.fitBounds([[meta.bounds[1],meta.bounds[0]],[meta.bounds[3],meta.bounds[2]]],{paddingTopLeft:phone()?[10,140]:[410,20],paddingBottomRight:phone()?[10,130]:[20,20]});
- $('#load').remove();render();
- // minor roads later, only when zoomed in
- map.on('zoomend',async function lazy(){if(map.getZoom()<12.5||roads.minor||lazy.busy)return;lazy.busy=true;try{roads.minor=rd(await get('data/roads_minor.json',5e6));redraw()}catch(e){}});
+ const sv=store.get('view',null);
+ if(sv&&sv[0]>meta.bounds[1]-1&&sv[0]<meta.bounds[3]+1&&sv[1]>meta.bounds[0]-1&&sv[1]<meta.bounds[2]+1)map.setView([sv[0],sv[1]],sv[2]);
+ else map.fitBounds([[meta.bounds[1],meta.bounds[0]],[meta.bounds[3],meta.bounds[2]]],{paddingTopLeft:phone()?[10,140]:[410,20],paddingBottomRight:phone()?[10,130]:[20,20]});
+ $('#load').remove();render();hint();loadView();loadMinor();fixOldKeys();
  // try live USGS readings (works when hosted somewhere that allows it; otherwise the readings in now.json are used)
  try{const sites=gauges.map(g=>g.site).join(',');const r=await fetch(`https://waterservices.usgs.gov/nwis/iv/?format=json&parameterCd=00060&sites=${sites}`);if(r.ok){const j=await r.json();
   for(const ts of j.value.timeSeries){const s=ts.sourceInfo.siteCode[0].value,v=ts.values[0].value.at(-1);const gi=gauges.findIndex(g=>g.site===s);if(gi>=0&&v&&+v.value>=0){gauges[gi].qobs=+v.value/CFS;gauges[gi].tobs=v.dateTime}}
