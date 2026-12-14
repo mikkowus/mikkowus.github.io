@@ -61,3 +61,17 @@ for n,fs in groups.items():
 out.sort(key=lambda x:-x[-1])
 json.dump({'fields':['name','kind','w','s','e','n','mi'],'d':out},open(D+'trailsearch.json','w'),separators=(',',':'))
 print('land',len(LF),'patches',len(pts),'trail entries',len(out),out[:3])
+# small roads split into 0.2 degree squares (data/rm/{i}_{j}.json, i from lon -77.2, j from lat 41.9), loaded by view
+import os,glob as _g
+CW=0.2;os.makedirs(D+'rm',exist_ok=True)
+for f_ in _g.glob(D+'rm/*.json'):os.remove(f_)
+cells=collections.defaultdict(list)
+for f in json.load(open(D+'roads_minor.json'))['features']:
+    g=f['geometry'];parts=[g['coordinates']] if g['type']=='LineString' else g['coordinates']
+    for c in parts:
+        x=sum(p[0] for p in c)/len(c);y=sum(p[1] for p in c)/len(c)
+        cells[(int((x+77.2)//CW),int((y-41.9)//CW))].append({'type':'Feature','properties':f['properties'],'geometry':{'type':'LineString','coordinates':c}})
+for i in range(int((-75.6+77.2)/CW)+1):
+    for j in range(int((43.4-41.9)/CW)+1):
+        json.dump({'type':'FeatureCollection','features':cells.get((i,j),[])},open(D+f'rm/{i}_{j}.json','w'),separators=(',',':'))
+print('minor road squares',len(cells),'largest',max(len(v) for v in cells.values()))

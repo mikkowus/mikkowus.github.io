@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Christmas tree finder · Ithaca and the Finger Lakes</title>
-<meta name="description" content="Find likely evergreen stands on public land around Ithaca, NY, with trails, parking and directions.">
+<title>Christmas tree finder · Ithaca, Syracuse and the Finger Lakes</title>
+<meta name="description" content="Find likely evergreen stands on public land around Ithaca and Syracuse, NY, with trails, parking and directions.">
 <meta name="theme-color" content="#0c1512">
 <meta property="og:title" content="Christmas tree finder">
-<meta property="og:description" content="Likely evergreen stands on public land around Ithaca, NY, from leaf-off aerial photos and satellite imagery.">
+<meta property="og:description" content="Likely evergreen stands on public land around Ithaca and Syracuse, NY, from leaf-off aerial photos and satellite imagery.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2 7 14h5l-6 8h7l-4 6h14l-4-6h7l-6-8h5z' fill='%2333d17a'/%3E%3Crect x='14' y='27' width='4' height='4' fill='%238a5a2b'/%3E%3C/svg%3E">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -214,7 +214,7 @@ input[type=range]{width:100%;accent-color:#00c9ae}
     </div>
    </section>
    <section id="t-about" class="notes" hidden>
-    <p>This map points to stands of evergreens (pine, spruce, fir and hemlock) on public land around Ithaca, NY, so you can find a spot to look for a Christmas tree and a place to park nearby.</p>
+    <p>This map points to stands of evergreens (pine, spruce, fir and hemlock) on public land around Ithaca and Syracuse, NY, so you can find a spot to look for a Christmas tree and a place to park nearby.</p>
     <p><b>Aerial photos.</b> The sharp background is the New York State aerial photo program (NYS ITS Geospatial Services), about 1 ft per pixel, flown in spring before the leaves come out: spring 2025 for Cortland, Broome, Chemung, Chenango, Schuyler and Tioga counties, spring 2023 for Tompkins, Cayuga, Seneca, Steuben and Yates, and spring 2022 for Onondaga and Madison. In these leaf-off photos, evergreens are the dark green crowns among gray bare hardwoods. The infrared version makes it easier still: evergreens show red.</p>
     <p><b>Conifer heat map and patches.</b> Sentinel-2 satellite images from November 8 to December 8, 2026 (mostly the cloud-free November 20), taken after the leaves fell. Evergreens stay green and hold more moisture than bare hardwoods, so pixels inside tree cover that score high on both greenness (NDVI) and moisture (NDMI) are counted as conifer. Tree cover comes from ESA WorldCover 2021. Pixels are 10 m. The outlined patches are groups of at least half an acre of these conifer pixels inside public land. The signal label comes from how strongly the patch scores on average.</p>
     <p><b>Spot checks.</b> The dark-green plantation blocks at Heiberg Memorial Forest, Highland Forest, the Finger Lakes National Forest, Yellow Barn, Danby and Sugar Hill State Forests line up with the brightest areas of the heat map and with the outlined patches.</p>
@@ -229,7 +229,7 @@ input[type=range]{width:100%;accent-color:#00c9ae}
     <p><b>In the woods.</b> Tap the location button to follow your position. The box under the search says whether you are on mapped public land. Tap it again to recenter, and once more to stop. Once you have opened the map, the satellite view, heat map and places you have looked at should keep working with no cell signal. On a phone you can add the page to your home screen.</p>
     <p><b>Saving spots.</b> Right-click the map, or press and hold on a phone, to drop a pin and see what is there. Tap Save on any place, patch or pin to keep it in the Saved list. Saved spots stay in this browser on this device.</p>
     <p><b>Tips.</b> Press <kbd>/</kbd> to search. Search understands short forms like "sf" for state forest and "wma" for wildlife management area, and you can paste coordinates like 42.44, -76.50. The address bar keeps your view and the place you picked, so you can share a link.</p>
-    <p class="mute">Area: centered on Ithaca, from Seneca Lake east to Lincklaen and from the Pennsylvania line north to Tully. A cloudy corner north of the national forest is left out. Data © OpenStreetMap contributors (ODbL) via Overture Maps; contains modified Copernicus Sentinel data 2026; aerial photos from NYS ITS Geospatial Services; topographic map and hill shading from USGS The National Map; ESA WorldCover 2021 (CC BY 4.0). Place search beyond the map's own list uses OpenStreetMap Nominatim.</p>
+    <p class="mute">Area: centered on Ithaca, from Seneca Lake east to Lincklaen and from the Pennsylvania line north past Syracuse to Oneida Lake. A cloudy corner north of the national forest is left out. Data © OpenStreetMap contributors (ODbL) via Overture Maps; contains modified Copernicus Sentinel data 2026; aerial photos from NYS ITS Geospatial Services; topographic map and hill shading from USGS The National Map; ESA WorldCover 2021 (CC BY 4.0). Place search beyond the map's own list uses OpenStreetMap Nominatim.</p>
    </section>
   </div>
  </aside>
@@ -267,7 +267,7 @@ const json=u=>fetch(u).then(r=>{if(!r.ok)throw new Error(u+' '+r.status);return 
 const once={};const load=n=>once[n]||(once[n]=json('data/'+n+'.json').catch(e=>{delete once[n];throw e}));
 
 /* ---------- map and backgrounds ---------- */
-const B=L.latLngBounds([42.02,-77.1],[42.905,-75.74]),ITHACA=L.latLngBounds([42.05,-76.95],[42.80,-75.95]);
+const B=L.latLngBounds([42.02,-77.1],[43.30,-75.74]),ITHACA=L.latLngBounds([42.05,-76.95],[42.80,-75.95]);
 const map=L.map('map',{zoomControl:false,preferCanvas:true,maxBounds:B.pad(0.5),minZoom:9,maxZoom:18,zoomSnap:0.5,zoomDelta:1,wheelPxPerZoomLevel:90,tapTolerance:18});
 map.attributionControl.setPrefix(false);
 L.control.zoom({position:'topright'}).addTo(map);
@@ -444,7 +444,7 @@ function gate(){const z=map.getZoom(),w=want;
  show(heat,w.heat);show(shade,w.shade);show(ly.saved,w.saved);
  if(ly.land){const was=map.hasLayer(ly.land);show(ly.case,w.land);show(ly.land,w.land);if(!was&&w.land){ly.land.bringToBack();ly.case.bringToBack()}}
  show(ly.roads,w.roads&&!light());
- if(w.roads&&!light()&&z>=12.5)need('roads_minor');show(ly.minor,w.roads&&!light()&&z>=12.5);
+ if(w.roads&&!light()&&z>=12.5)needMinor();show(ly.minor,w.roads&&!light()&&z>=12.5);
  if(w.trails&&z>=11)need('trails');show(ly.trails,w.trails&&z>=11);
  show(ly.parking,w.parking&&z>=11);cullPark();
  show(trees,w.trees&&z>=16&&BASES.aerial.ok&&!TR.off);
@@ -453,6 +453,11 @@ function gate(){const z=map.getZoom(),w=want;
  show(ly.poly,w.patches&&polys);show(ly.dotsBig,w.patches&&!polys&&z>=10.5);show(ly.dotsSmall,w.patches&&!polys&&z>=11.5);
 }
 const pending={};
+// small roads come in 0.2 degree squares, fetched for the area in view
+const RMG={};function needMinor(){const v=map.getBounds().pad(0.25);
+ for(let i=Math.floor((v.getWest()+77.2)/0.2);i<=Math.floor((v.getEast()+77.2)/0.2);i++)for(let j=Math.floor((v.getSouth()-41.9)/0.2);j<=Math.floor((v.getNorth()-41.9)/0.2);j++){
+  if(i<0||j<0||i>8||j>7)continue;const k=i+'_'+j;if(RMG[k])continue;RMG[k]=1;
+  json('data/rm/'+k+'.json').then(d=>{if(!ly.minor){ly.minor=L.geoJSON(null,{style:roadStyle,interactive:false});}ly.minor.addData(d);gate()}).catch(()=>{delete RMG[k]})}}
 function need(n){if(pending[n]||ly[n+'_done'])return;pending[n]=true;load(n).then(d=>{ly[n+'_done']=true;build[n](d);gate();restyle();if(S.sel)highlight(S.sel)}).catch(()=>toast('Some map data did not load. Try reloading.')).finally(()=>delete pending[n])}
 let hitAt=0;const hit=()=>hitAt=Date.now();
 const build={
@@ -489,7 +494,7 @@ function makeLabels(){const L2=[];
  LABELS=L2}
 function tl(t,minz){const fs=t.rank===1?15:t.rank===2?13.5:12,cw=t.rank===1?9.2:fs*.52;return{kind:'town',ll:L.latLng(t.lat,t.lon),minz,w:t.name.length*cw+4,h:fs+4,cls:'lab town t'+t.rank,html:esc(t.name)}}
 map.on('zoomstart',()=>labPane.classList.add('hide'));
-map.on('moveend',()=>{drawLabels();cullPark();saveHash()});
+map.on('moveend',()=>{if(want.roads&&!light()&&map.getZoom()>=12.5)needMinor();drawLabels();cullPark();saveHash()});
 map.on('zoomend',()=>{gate();restyle();applyHeat();if(S.sel)highlight(S.sel)});
 
 /* ---------- search ---------- */
@@ -521,7 +526,7 @@ function renderSugg(){const q=$('#q').value.trim(),ul=$('#sugg');
  ul.hidden=false;$('#q').setAttribute('aria-expanded','true');$('#q').setAttribute('aria-activedescendant',sugI>=0?'sg'+sugI:'')}
 async function webSearch(q){const wait=1100-(Date.now()-lastWeb);if(wait>0)await new Promise(r=>setTimeout(r,wait));lastWeb=Date.now();
  toast('Searching…',0);
- try{const u='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=us&bounded=1&viewbox=-77.6,43.2,-75.2,41.85&q='+encodeURIComponent(q);
+ try{const u='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=us&bounded=1&viewbox=-77.6,43.6,-75.2,41.85&q='+encodeURIComponent(q);
   const r=await json(u);toast('');
   webRes={q,r:r.map(x=>({k:'geo',name:x.name||x.display_name.split(',')[0],sub:x.display_name.split(',').slice(1,4).join(',').trim(),lat:+x.lat,lon:+x.lon,bb:x.boundingbox&&x.boundingbox.map(Number)}))};
   if(!webRes.r.length)toast('No places found for “'+q+'” in this area');

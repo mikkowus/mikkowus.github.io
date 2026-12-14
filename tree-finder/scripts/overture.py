@@ -48,7 +48,7 @@ def scan(key,bb,cols):
     m=pc.and_(pc.and_(pc.less_equal(bx.field("xmin"),bb[2]),pc.greater_equal(bx.field("xmax"),bb[0])),pc.and_(pc.less_equal(bx.field("ymin"),bb[3]),pc.greater_equal(bx.field("ymax"),bb[1])))
     return t.filter(m)
 if __name__=="__main__":
-    theme,typ,out=sys.argv[1:4];bb=[-77.13,41.99,-75.73,42.91]
+    theme,typ,out=sys.argv[1:4];bb=[-77.13,41.99,-75.73,43.32]
     cols=sys.argv[4].split(",")
     ks=keys(typ,theme);print(len(ks),"files",file=sys.stderr)
     with ThreadPoolExecutor(8) as ex: res=[r for r in ex.map(lambda k:scan(k,bb,cols),ks) if r is not None]

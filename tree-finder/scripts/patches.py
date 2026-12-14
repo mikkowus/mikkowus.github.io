@@ -8,7 +8,7 @@ from shapely.ops import transform as stransform
 from pyproj import Transformer
 toU=Transformer.from_crs('EPSG:4326','EPSG:32618',always_xy=True).transform
 toG=Transformer.from_crs('EPSG:32618','EPSG:4326',always_xy=True).transform
-X0,Y1=325000,4751560;T=from_origin(X0,Y1,10,10)
+X0,Y1=325000,4800000;T=from_origin(X0,Y1,10,10)
 s=np.load('data/score.npy');tree=np.load('data/tree.npy');con=(s>0.5)&tree
 H,W=con.shape
 land=json.load(open('web/data/land.json'))['features']

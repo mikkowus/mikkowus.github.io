@@ -28,18 +28,17 @@ counts={}
 os.makedirs('web/tiles',exist_ok=True)
 for z in range(13,ZMIN-1,-1):
     k=2**(13-z);zox,zoy=ox//k,oy//k
-    S=sat(rgb);Hh=heat(den)
-    for ty in range(S.shape[0]//TS):
-        for tx in range(S.shape[1]//TS):
+    for ty in range(rgb.shape[0]//TS):
+        for tx in range(rgb.shape[1]//TS):
             sl=(slice(ty*TS,(ty+1)*TS),slice(tx*TS,(tx+1)*TS))
-            s=S[sl]
+            s=sat(rgb[sl])
             if s[...,3].max()>0:
                 p=f'web/tiles/sat/{z}/{zox+tx}';os.makedirs(p,exist_ok=True)
-                FUT.append(EX.submit(Image.fromarray(s.copy(),'RGBA').save,f'{p}/{zoy+ty}.webp',quality=72,method=4));counts[('sat',z)]=counts.get(('sat',z),0)+1
-            h=Hh[sl]
+                FUT.append(EX.submit(Image.fromarray(s,'RGBA').save,f'{p}/{zoy+ty}.webp',quality=72,method=4));counts[('sat',z)]=counts.get(('sat',z),0)+1
+            h=heat(den[sl])
             if h[...,3].max()>0:
                 p=f'web/tiles/con/{z}/{zox+tx}';os.makedirs(p,exist_ok=True)
-                FUT.append(EX.submit(Image.fromarray(h.copy(),'RGBA').save,f'{p}/{zoy+ty}.webp',quality=80,method=4));counts[('con',z)]=counts.get(('con',z),0)+1
+                FUT.append(EX.submit(Image.fromarray(h,'RGBA').save,f'{p}/{zoy+ty}.webp',quality=80,method=4));counts[('con',z)]=counts.get(('con',z),0)+1
     if z>ZMIN:
         rgb=np.nanmean(rgb.reshape(rgb.shape[0]//2,2,rgb.shape[1]//2,2,3),axis=(1,3))
         den=np.nanmean(den.reshape(den.shape[0]//2,2,den.shape[1]//2,2),axis=(1,3))

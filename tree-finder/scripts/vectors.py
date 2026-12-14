@@ -7,7 +7,7 @@ from pyproj import Transformer
 import rasterio.features as rf
 from rasterio.transform import from_origin
 from shapely.geometry import Polygon
-BB=Polygon([(-77.1,42.02),(-75.74,42.02),(-75.74,42.905),(-76.56,42.905),(-76.56,42.64),(-77.1,42.64)])
+BB=Polygon([(-77.1,42.02),(-75.74,42.02),(-75.74,43.30),(-76.56,43.30),(-76.56,42.64),(-77.1,42.64)])
 toU=Transformer.from_crs('EPSG:4326','EPSG:32618',always_xy=True).transform
 def rnd(g,n=5):
     return json.loads(json.dumps(mapping(g)),parse_float=lambda x:round(float(x),n))
@@ -21,7 +21,7 @@ def cat(r):
     st=dict(r['source_tags'] or []);pt=st.get('protection_title','');op=(st.get('operator','')+' '+st.get('owner','')).strip();own=st.get('ownership','')
     n=(r['names'] or {}).get('primary') or ''
     if r['class'] in('marina','playground','pitch','camp_site','industrial','commercial','school'):return None
-    if 'Landfill' in n:return None
+    if 'Landfill' in n or 'Cemetery' in n or 'at the Fair' in n or r['class']=='cemetery':return None
     if 'Army Corps' in op:return 'other'
     if pt=='National Forest':return 'national'
     if pt=='State Park' or 'Parks, Recreation' in op:return 'statepark'
@@ -52,7 +52,7 @@ for r in lu:
     geoms.append(gu)
 # conifer stats per polygon
 s=np.load('data/score.npy',mmap_mode='r');tree=np.load('data/tree.npy',mmap_mode='r')
-X0,Y1=325000,4751560;T=from_origin(X0,Y1,10,10);H,W=s.shape
+X0,Y1=325000,4800000;T=from_origin(X0,Y1,10,10);H,W=s.shape
 con=(np.asarray(s)>0.5)&np.asarray(tree)
 np.save('data/conifer_mask.npy',con)
 for f,gu in zip(feats,geoms):
