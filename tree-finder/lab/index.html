@@ -1,0 +1,40 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>tree lab</title><style>body{font:13px sans-serif;background:#111;color:#eee;margin:6px}canvas{width:400px;height:400px;margin:2px;image-rendering:pixelated}#log{white-space:pre-wrap}</style></head><body>
+<div id="log">starting</div><div id="out"></div>
+<script>
+const log=s=>document.getElementById('log').textContent+='\n'+s;
+const Q=new URLSearchParams(location.search);
+const SITES=(Q.get('s')||'42.29699,-76.48898;42.31934,-76.48053;42.41295,-76.32273').split(';').map(s=>s.split(',').map(Number));
+const MPP=+(Q.get('m')||0.5),N=512;
+const T={ndvi:+(Q.get('nd')||0.12),dark:+(Q.get('dk')||120),peak:+(Q.get('pk')||0.45),r:+(Q.get('r')||5)};
+function url(svc,lat,lon){const k=1/Math.cos(lat*Math.PI/180),h=N*MPP*k/2,x=lon*20037508.34/180,y=Math.log(Math.tan((90+lat)*Math.PI/360))*6378137;
+ return 'https://orthos.its.ny.gov/arcgis/rest/services/wms/'+svc+'/MapServer/export?bbox='+[x-h,y-h,x+h,y+h].map(v=>v.toFixed(1))+'&bboxSR=3857&imageSR=3857&size='+N+','+N+'&format=png&transparent=false&f=image'}
+const load=u=>new Promise((ok,bad)=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>ok(im);im.onerror=()=>bad(new Error('load failed'));im.src=u});
+function pix(im){const c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d');x.drawImage(im,0,0);return x.getImageData(0,0,N,N).data}
+function blur(a,r){const o=new Float32Array(a.length),t=new Float32Array(a.length);
+ for(let y=0;y<N;y++){let s=0;for(let x=-r;x<=r;x++)s+=a[y*N+Math.min(N-1,Math.max(0,x))];for(let x=0;x<N;x++){t[y*N+x]=s/(2*r+1);s+=a[y*N+Math.min(N-1,x+r+1)]-a[y*N+Math.max(0,x-r)]}}
+ for(let x=0;x<N;x++){let s=0;for(let y=-r;y<=r;y++)s+=t[Math.min(N-1,Math.max(0,y))*N+x];for(let y=0;y<N;y++){o[y*N+x]=s/(2*r+1);s+=t[Math.min(N-1,y+r+1)*N+x]-t[Math.max(0,y-r)*N+x]}}return o}
+function detect(cir,nat){const f=new Float32Array(N*N),nd=new Float32Array(N*N);
+ for(let i=0;i<N*N;i++){const nir=cir[4*i],red=cir[4*i+1],Y=(nat[4*i]+nat[4*i+1]+nat[4*i+2])/3;
+  const v=(nir-red)/(nir+red+1);nd[i]=v;f[i]=Math.min(1,Math.max(0,(v-T.ndvi)/0.2))*Math.min(1,Math.max(0,(T.dark-Y)/50+0.5))}
+ const s=blur(f,1),pts=[],R=T.r;
+ for(let y=R;y<N-R;y++)for(let x=R;x<N-R;x++){const v=s[y*N+x];if(v<T.peak)continue;let mx=true;
+  for(let dy=-R;dy<=R&&mx;dy++)for(let dx=-R;dx<=R;dx++){if((dx||dy)&&s[(y+dy)*N+x+dx]>v||(s[(y+dy)*N+x+dx]===v&&(dy<0||dy===0&&dx<0))){mx=false;break}}
+  if(mx)pts.push([x,y,v])}
+ return {f,pts}}
+function show(im,pts,f){const c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d');
+ if(im)x.drawImage(im,0,0);else{const d=x.createImageData(N,N);for(let i=0;i<N*N;i++){const v=f[i]*255;d.data[4*i]=d.data[4*i+1]=d.data[4*i+2]=v;d.data[4*i+3]=255}x.putImageData(d,0,0)}
+ if(pts){x.strokeStyle='#ff0';x.lineWidth=1.5;for(const p of pts){x.beginPath();x.arc(p[0],p[1],3,0,7);x.stroke()}}
+ document.getElementById('out').appendChild(c)}
+(async()=>{
+ try{const r=await fetch(url('Latest_cir',SITES[0][0],SITES[0][1]),{mode:'cors'});log('fetch cors: '+r.status+' acao='+r.headers.get('access-control-allow-origin'))}catch(e){log('fetch cors FAILED: '+e.message)}
+ for(const [lat,lon] of SITES){try{
+  const [ci,na]=await Promise.all([load(url('Latest_cir',lat,lon)),load(url('Latest',lat,lon))]);
+  let cir,nat;try{cir=pix(ci);nat=pix(na)}catch(e){log('canvas read blocked (no CORS): '+e.message);show(na);show(ci);continue}
+  const t0=performance.now(),{f,pts}=detect(cir,nat);
+  log(`${lat},${lon}: ${pts.length} crowns in ${(N*MPP)}m square, ${(performance.now()-t0).toFixed(0)} ms`);
+  const row=document.createElement('div');document.getElementById('out').appendChild(row);
+  show(na,pts);show(ci,null);show(null,null,f);
+ }catch(e){log(lat+','+lon+' error '+e.message)}}
+ log('done')})();
+</script></body></html>
