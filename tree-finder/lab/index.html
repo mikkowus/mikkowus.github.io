@@ -17,10 +17,12 @@ function blur(a,r){const o=new Float32Array(a.length),t=new Float32Array(a.lengt
 function detect(cir,nat){const f=new Float32Array(N*N),nd=new Float32Array(N*N);
  for(let i=0;i<N*N;i++){const nir=cir[4*i],red=cir[4*i+1],Y=(nat[4*i]+nat[4*i+1]+nat[4*i+2])/3;
   const v=(nir-red)/(nir+red+1);nd[i]=v;f[i]=Math.min(1,Math.max(0,(v-T.ndvi)/0.2))*Math.min(1,Math.max(0,(T.dark-Y)/50+0.5))}
- const s=blur(f,1),pts=[],R=T.r;
- for(let y=R;y<N-R;y++)for(let x=R;x<N-R;x++){const v=s[y*N+x];if(v<T.peak)continue;let mx=true;
-  for(let dy=-R;dy<=R&&mx;dy++)for(let dx=-R;dx<=R;dx++){if((dx||dy)&&s[(y+dy)*N+x+dx]>v||(s[(y+dy)*N+x+dx]===v&&(dy<0||dy===0&&dx<0))){mx=false;break}}
+ const nir=new Float32Array(N*N);for(let i=0;i<N*N;i++)nir[i]=cir[4*i];
+ const m=blur(f,4),g=blur(nir,+(Q.get('gb')||2)),bg=blur(nir,8),pts=[],R=T.r,MT=+(Q.get('mt')||0.55),LT=+(Q.get('lt')||3);
+ for(let y=R;y<N-R;y++)for(let x=R;x<N-R;x++){const i=y*N+x,v=g[i];if(m[i]<MT||v-bg[i]<LT)continue;let mx=true;
+  for(let dy=-R;dy<=R&&mx;dy++)for(let dx=-R;dx<=R;dx++){if(dx*dx+dy*dy>R*R||!(dx||dy))continue;const w=g[(y+dy)*N+x+dx];if(w>v||(w===v&&(dy<0||dy===0&&dx<0))){mx=false;break}}
   if(mx)pts.push([x,y,v])}
+ for(let i=0;i<N*N;i++)f[i]=m[i]>=MT?1:0;
  return {f,pts}}
 function show(im,pts,f){const c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d');
  if(im)x.drawImage(im,0,0);else{const d=x.createImageData(N,N);for(let i=0;i<N*N;i++){const v=f[i]*255;d.data[4*i]=d.data[4*i+1]=d.data[4*i+2]=v;d.data[4*i+3]=255}x.putImageData(d,0,0)}
