@@ -270,7 +270,7 @@ const once={};const load=n=>once[n]||(once[n]=json('data/'+n+'.json').catch(e=>{
 
 /* ---------- map and backgrounds ---------- */
 const B=L.latLngBounds([42.02,-77.1],[42.905,-75.74]),ITHACA=L.latLngBounds([42.05,-76.95],[42.80,-75.95]);
-const map=L.map('map',{zoomControl:false,preferCanvas:true,maxBounds:B.pad(0.5),minZoom:9,maxZoom:18,zoomSnap:0.5,zoomDelta:1,wheelPxPerZoomLevel:90,tapTolerance:18});
+const map=L.map('map',{zoomControl:false,preferCanvas:true,maxBounds:B.pad(0.5),minZoom:9,maxZoom:18,zoomSnap:0.5,zoomDelta:1,wheelPxPerZoomLevel:90,tapTolerance:18});window._map=map;
 map.attributionControl.setPrefix(false);
 L.control.zoom({position:'topright'}).addTo(map);
 L.control.scale({position:'bottomright',metric:false,maxWidth:110}).addTo(map);
@@ -779,7 +779,7 @@ toast('Loading map…',0);
 }catch(err){toast('Some map data did not load. Try reloading the page.',0);console.error(err)}})();
 }
 
-fetch('/tree-finder/lab/lidartest.json?v='+Date.now()).then(r=>r.json()).then(a=>{const rr=L.canvas({padding:.3});const g=L.layerGroup(a.map(t=>L.circleMarker([t[0],t[1]],{renderer:rr,radius:t[2]<4.5?7:3.5,color:t[2]<4.5?'#00e5ff':'#ff2bd6',weight:2,fill:false,interactive:false})));const u=()=>{map.getZoom()>=15?g.addTo(map):g.remove()};map.on('zoomend',u);u()});
+fetch('/tree-finder/lab/lidartest.json?v='+Date.now()).then(r=>r.json()).then(a=>{const rr=L.canvas({padding:.3});const g=L.layerGroup(a.map(t=>L.circleMarker([t[0],t[1]],{renderer:rr,radius:t[2]<4.5?7:3.5,color:t[2]<4.5?'#00e5ff':'#ff2bd6',weight:2,fill:false,interactive:false})));const u=()=>{const m=window._map;m.getZoom()>=15?g.addTo(m):g.remove()};window._map.on('zoomend',u);u()});
 </script>
 </body>
 </html>
