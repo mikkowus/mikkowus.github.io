@@ -625,11 +625,12 @@ addEventListener('resize',()=>{setSheet();map.invalidateSize()});
 
 /* ---------- location and home ---------- */
 $('#b-home').onclick=()=>go(ITHACA,12);
-let watchId=null,accC=null,follow=false,firstFix=true,lastFix=null;
+let watchId=null,accC=null,follow=false,firstFix=true,lastFix=null;let listAt=null;
+function relist(){const l=$('#list');let sc=l.parentElement;while(sc&&sc!==document.body&&sc.scrollHeight<=sc.clientHeight)sc=sc.parentElement;const t=sc?sc.scrollTop:0;renderList();if(sc)sc.scrollTop=t}
 const locBtn=(lab)=>{$('#b-loc').setAttribute('aria-label',lab);$('#b-loc').title=lab};
 function stopTrack(){if(watchId!=null)navigator.geolocation.clearWatch(watchId);watchId=null;follow=false;lastFix=null;
  if(meM){map.removeLayer(meM);meM=null}if(accC){map.removeLayer(accC);accC=null}
- $('#b-loc').classList.remove('on','follow');locBtn('Show my location');$('#where').hidden=true;setTimeout(()=>{sizes();setSheet()},0)}
+ $('#b-loc').classList.remove('on','follow');locBtn('Show my location');$('#where').hidden=true;if(S.originName==='you'){S.originName='your last spot';if(S.sort==='near'&&!S.sel)relist()}listAt=null;setTimeout(()=>{sizes();setSheet()},0)}
 function setFollow(on){follow=on;$('#b-loc').classList.toggle('follow',on);locBtn(on?'Stop showing my location':'Center on my location')}
 function panToMe(ll,z){const p=pad(),off=p.paddingTopLeft.subtract(p.paddingBottomRight).divideBy(2),zz=z??map.getZoom(),c=map.unproject(map.project(ll,zz).subtract(off),zz);
  if(z!=null&&!calm)map.flyTo(c,zz,{duration:.7});else map.panTo(c,{animate:!calm,duration:.5})}
@@ -646,9 +647,9 @@ function onFix(p){const la=p.coords.latitude,lo=p.coords.longitude,acc=p.coords.
  const inArea=B.pad(0.2).contains(ll);
  if(firstFix){firstFix=false;toast('');$('#b-loc').classList.add('on');S.sort='near';
   if(inArea){setFollow(true);panToMe(ll,Math.max(map.getZoom(),13.5))}else{setFollow(false);toast('You are outside the mapped area. Places are sorted by distance from you.',4000)}
-  if(!S.sel){renderList();setTab('places')}}
- else if(follow&&inArea&&!map.getBounds().pad(-.25).contains(ll))panToMe(ll);
- else if(follow&&inArea)panToMe(ll);
+  listAt=ll;if(!S.sel){renderList();setTab('places')}}
+ else{if(follow&&inArea)panToMe(ll);
+  if(S.sort==='near'&&!S.sel&&listAt&&listAt.distanceTo(ll)>150){listAt=ll;relist()}}
  if(inArea&&LAND.length)where(la,lo,acc);else $('#where').hidden=true}
 $('#b-loc').onclick=()=>{
  if(watchId!=null){if(!follow&&lastFix){setFollow(true);panToMe(lastFix,Math.max(map.getZoom(),14));return}stopTrack();toast('Stopped showing your location');return}
