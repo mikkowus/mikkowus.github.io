@@ -90,6 +90,8 @@ select,input[type=text],input[type=date],input[type=number],textarea{background:
 #windkey .bar{width:180px;height:8px;border-radius:4px;margin:4px 0 2px}#windkey .ticks{display:flex;justify-content:space-between;color:var(--mute)}
 @media (max-width:760px){#windkey{top:12px;bottom:auto;right:12px}}
 .locbtn{width:34px;height:34px;display:flex;align-items:center;justify-content:center;background:#fff;border:0;border-radius:4px;cursor:pointer}.locbtn[aria-busy=true]{opacity:.6}
+.dpin{background:none;border:0}.dpin svg{filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
+.types{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.ty{border:1px solid var(--line);background:#14201c;border-radius:20px;padding:6px 11px;font-size:13.5px;cursor:pointer}.ty.on{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c);color:var(--c)}
 .spot{background:#1a2823;border:1px solid var(--line);border-radius:10px;padding:10px;margin:10px 0}.spot .row{display:flex;justify-content:space-between;gap:8px;align-items:center;margin:4px 0}.spot .row span{color:var(--mute);font-size:13px}.spot code{font:500 14px/1.3 ui-monospace,monospace}
 .leaflet-control-scale-line{background:rgba(12,21,18,.7);color:#e9f1ec;border-color:#e9f1ec;font-size:11px}
 .leaflet-control-attribution{background:rgba(12,21,18,.75)!important;color:#b9c9c0!important;font-size:10.5px}
@@ -205,6 +207,7 @@ const pins=store.get('pins',[]);
 const reports=store.get('reports',[]);
 const marks=store.get('marks',{});       // stretchKey -> {paddle:1,scout:1}
 const tracks=store.get('tracks',[]);     // {id,name,date,c:[[la,lo]...],km}
+const spots=store.get('spots',[]);       // spots you marked by long-press: {id,la,lo,type,n,note,date}
 
 // ---------- map
 const map=L.map('map',{zoomControl:true,preferCanvas:true,minZoom:7,maxZoom:16,zoomSnap:.5,wheelPxPerZoomLevel:90,attributionControl:true});
@@ -344,11 +347,13 @@ function spotHtml(sp){const {la,lo}=sp,k=la.toFixed(5)+','+lo.toFixed(5),st=SPOT
   <div class="row"><span>Wind now</span><div>${wNow||(W.d?'outside the wind area':'loading…')}</div></div>
   ${wThen?`<div class="row"><span>Wind at slider time</span><div>${wThen}</div></div>`:''}
   <div class="row"><span>Drive from you</span><div>${drive}</div></div>
-  <div class="btns"><a class="btn pri" href="${gdir(la,lo)}" target="_blank" rel="noopener">Directions</a><a class="btn" href="${gmaps(la,lo)}" target="_blank" rel="noopener">Google Maps</a><a class="btn" href="${strava(la,lo,14)}" target="_blank" rel="noopener">Strava heatmap here</a></div></div>`}
+  <div class="btns"><a class="btn pri" href="${gdir(la,lo)}" target="_blank" rel="noopener">Directions</a><button class="btn" id="bshare">${navigator.share?'Share':'Copy map link'}</button><a class="btn" href="${gmaps(la,lo)}" target="_blank" rel="noopener">Google Maps</a><a class="btn" href="${strava(la,lo,14)}" target="_blank" rel="noopener">Strava heatmap here</a></div></div>`}
 async function copyText(t){try{await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}toast('Copied '+t)}
 function showSpot(sp){const el=document.getElementById('spot');if(el&&detail&&detail.spot===sp){el.outerHTML=spotHtml(sp);bindSpot(sp)}}
 function bindSpot(sp){const k=sp.la.toFixed(5)+','+sp.lo.toFixed(5),st=SPOT[k]||(SPOT[k]={});
  const c=document.getElementById('bcopy1');if(c)c.onclick=()=>copyText(k);
+ const sh=document.getElementById('bshare');if(sh)sh.onclick=async()=>{const u=gmaps(sp.la,sp.lo),t=(sp.n?sp.n+': ':'')+k;
+  if(navigator.share){try{await navigator.share({title:sp.n||'Spot on the river',text:t,url:u})}catch(e){}}else copyText(t+' '+u)};
  const d=document.getElementById('bdrive');if(d)d.onclick=()=>locateMe(false).catch(()=>{});
  if(!W.d&&!W.loading){W.loading=true;loadWind().then(()=>showSpot(sp))}
  if(ME&&!st.drive&&!st.err&&!st.busy){st.busy=true;driveTo(sp.la,sp.lo).then(v=>{st.drive=v}).catch(()=>{st.err=1}).finally(()=>{st.busy=false;showSpot(sp)})}}
@@ -505,18 +510,23 @@ const nearestPiece=(la,lo,px)=>hit(wx(lo),wy(la),px);
 
 // ---------- markers
 const ptsR=L.canvas({pane:'pts',padding:.3});
-const gLaunch=L.layerGroup(),gPins=L.layerGroup(),gGauge=L.layerGroup(),gReports=L.layerGroup();
+const gLaunch=L.layerGroup(),gPins=L.layerGroup(),gGauge=L.layerGroup(),gReports=L.layerGroup(),gSpots=L.layerGroup();
+const SPT={danger:{l:'Danger',c:'#ff3b5c',g:'!'},launch:{l:'Launch or take-out',c:'#00f5d4',g:'L'},portage:{l:'Portage or carry',c:'#ff9f1c',g:'P'},shallow:{l:'Shallow spot',c:'#c77dff',g:'S'},good:{l:'Good water',c:'#2ee59d',g:'G'},note:{l:'Note',c:'#ffd166',g:'•'}};
+const spotIcon=(t,big)=>{const q=t==='drop'?{c:'#ffffff',g:'+'}:(SPT[t]||SPT.note),c=q.c,g=q.g,w=big?30:24;return L.divIcon({className:'dpin',iconSize:[w,w*1.3],iconAnchor:[w/2,w*1.3],
+ html:`<svg viewBox="0 0 24 31" width="${w}" height="${w*1.3}"><path d="M12 30C12 30 2 18.5 2 11.5a10 10 0 0 1 20 0C22 18.5 12 30 12 30z" fill="${c}" stroke="#05100c" stroke-width="1.6"/><text x="12" y="15.5" text-anchor="middle" font-size="11" font-weight="800" font-family="Barlow,sans-serif" fill="#05100c">${g}</text></svg>`})};
+let dropM=null;
+function drawSpots(){gSpots.clearLayers();spots.forEach(sp=>L.marker([sp.la,sp.lo],{icon:spotIcon(sp.type),pane:'pts',keyboard:false}).bindTooltip(esc((SPT[sp.type]||SPT.note).l+(sp.n?' · '+sp.n:''))).on('click',()=>openSaved(sp.id)).addTo(gSpots))}
 function addMarkers(){
  gLaunch.clearLayers();
  for(const l of launches){L.circleMarker([l.la,l.lo],{renderer:ptsR,radius:5.5,color:'#04201b',weight:1.5,fillColor:'#00f5d4',fillOpacity:1}).bindTooltip(esc(l.n)).on('click',()=>openLaunch(l)).addTo(gLaunch)}
  gGauge.clearLayers();
  gauges.forEach((g,gi)=>{const f=gfac[gi];const col=!f?'#9aa6a0':f>1.25?'#4aa3ff':f<0.8?'#ff9f1c':'#e9f1ec';
   L.circleMarker([g.lat,g.lon],{renderer:ptsR,radius:6,color:'#000',weight:1.5,fillColor:col,fillOpacity:1}).bindTooltip('Gauge · '+esc(title(g.name))).on('click',()=>openGauge(gi)).addTo(gGauge)});
- drawPins();drawReports();
+ drawPins();drawReports();drawSpots();
 }
 function drawPins(){gPins.clearLayers();pins.forEach((p,i)=>{L.circleMarker([p.la,p.lo],{renderer:ptsR,radius:5,color:'#1a1200',weight:1.5,fillColor:'#ffd166',fillOpacity:1}).bindTooltip(esc(p.n||'Dropped pin')).on('click',()=>openPin(i)).addTo(gPins)})}
 function drawReports(){gReports.clearLayers();for(const r of reports){L.circleMarker([r.la,r.lo],{renderer:ptsR,radius:7,color:'#fff',weight:2,fillColor:RATE[r.rate]?.c||'#999',fillOpacity:1}).bindTooltip('Your report · '+esc(r.date)).on('click',()=>{const k=r.piece!=null&&P[r.piece]?P[r.piece].st:null;if(k!=null)openStretch(k,r.piece)}).addTo(gReports)}}
-function syncLayers(){[[gLaunch,S.showLaunch],[gPins,S.showPins],[gGauge,S.showGauges],[gReports,true]].forEach(([g,on])=>on?g.addTo(map):g.remove())}
+function syncLayers(){[[gLaunch,S.showLaunch],[gPins,S.showPins],[gGauge,S.showGauges],[gReports,true],[gSpots,true]].forEach(([g,on])=>on?g.addTo(map):g.remove())}
 const title=s=>String(s||'').toLowerCase().replace(/\b(\w)/g,c=>c.toUpperCase()).replace(/\bNy\b/,'NY').replace(/\bAbv\b/,'above').replace(/\bBl\b/,'below').replace(/\bNr\b/,'near');
 
 // ---------- panel
@@ -524,7 +534,7 @@ let tab='now',detail=null;
 const body=$('#body');
 function setTab(t){tab=t;detail=null;document.querySelectorAll('.tabs [role=tab]').forEach(b=>b.setAttribute('aria-selected',b.id==='tab-'+t));render()}
 function render(){
- if(detail){body.innerHTML=detail();bind();if(detail.spot)bindSpot(detail.spot);return}
+ if(detail){body.innerHTML=detail();bind();if(detail.spot)bindSpot(detail.spot);if(detail.form)detail.form();return}
  body.innerHTML=({now:renderNow,str:renderStr,mine:renderMine,how:renderHow})[tab]();bind();
 }
 function totals(inViewOnly){const v=view();let g=0,s=0,b=0,h=0,c=0;
@@ -600,7 +610,10 @@ function renderMine(){
  <h3>My pins · ${pins.length}</h3>
  <div class="mute">Load the CSV you exported from Google Maps (Name, Latitude, Longitude columns).</div>
  <div class="btns"><button class="btn pri" id="bpins">Load pins CSV</button>${pins.length?'<button class="btn" id="bpinsx">Remove pins</button>':''}</div>
- ${pins.length?`<div class="mute">${pins.filter(p=>p.la>41.8&&p.la<43.8&&p.lo>-78&&p.lo<-74.5).length} of them are inside the mapped area so far.</div>`:''}
+ ${pins.length?`<div class="mute">${pins.filter(p=>{const b=D.meta.bounds;return p.lo>b[0]&&p.la>b[1]&&p.lo<b[2]&&p.la<b[3]}).length} of them are inside the mapped area so far.</div>`:''}
+ <h3>Marked spots · ${spots.length}</h3>
+ <div class="mute">Long-press the map (right-click on a laptop) to drop a pin, then mark it as danger, launch, portage and so on.</div>
+ <div class="list">${spots.slice().reverse().map(o=>{const t=SPT[o.type]||SPT.note;return `<button class="it" data-spot="${o.id}"><div class="n"><span>${esc(o.n||t.l)}</span><em style="color:${t.c}">${esc(t.l)}</em></div><div class="t">${esc(o.date||'')} · ${o.la.toFixed(4)}, ${o.lo.toFixed(4)}${o.note?' · '+esc(o.note):''}</div></button>`}).join('')}</div>
  <h3>Garmin tracks · ${tracks.length}</h3>
  <div class="mute">Load GPX files (your fenix-vault app exports them). Each track is matched to the rivers it followed.</div>
  <div class="btns"><button class="btn pri" id="bgpx">Load GPX</button></div>
@@ -812,6 +825,36 @@ function openPin(i){const p=pins[i];sel=null;redraw();const sp={la:p.la,lo:p.lo}
  detail=()=>`<button class="back" id="bback">‹ Back</button><div class="kick">Your pin · only on this device</div><h2>${esc(p.n||'Dropped pin')}</h2>
  ${spotHtml(sp)}${nearInfo(p.la,p.lo)}`;
  detail.spot=sp;render();openSheet()}
+// ---------- long-press (phone) or right-click (laptop): drop a pin anywhere
+let lastDrop=0,noClickUntil=0;
+function dropPin(ll){if(Date.now()-lastDrop<700)return;lastDrop=Date.now();
+ const la=+ll.lat.toFixed(5),lo=+ll.lng.toFixed(5);sel=null;redraw();
+ if(dropM)dropM.remove();dropM=L.marker([la,lo],{icon:spotIcon('drop',true),pane:'pts',keyboard:false}).addTo(map);
+ if(navigator.vibrate)try{navigator.vibrate(15)}catch(e){}
+ const sp={la,lo};
+ detail=()=>`<button class="back" id="bback">‹ Back</button><div class="kick">Dropped pin</div><h2>${la.toFixed(5)}, ${lo.toFixed(5)}</h2>
+ ${spotHtml(sp)}${nearInfo(la,lo)}
+ <h3>Mark this spot</h3><div class="mute">Saved only in this browser on this device, never on the public site.</div>
+ ${spotForm({})}`;
+ detail.spot=sp;detail.form=()=>bindSpotForm(null,sp);render();openSheet()}
+function spotForm(v){return `<div class="types">${Object.entries(SPT).map(([k,t])=>`<button class="ty${(v.type||'danger')===k?' on':''}" data-ty="${k}" style="--c:${t.c}">${esc(t.l)}</button>`).join('')}</div>
+ <label>Name<input type="text" id="spn" maxlength="80" value="${esc(v.n||'')}" placeholder="Strainer below the bridge"></label>
+ <label>Notes<textarea id="spnote" rows="2" placeholder="What to watch for, which side to go">${esc(v.note||'')}</textarea></label>
+ <div class="btns"><button class="btn pri" id="spsave">${v.id?'Save changes':'Save spot'}</button>${v.id?'<button class="btn" id="spdel">Delete</button>':''}</div>`}
+function bindSpotForm(id,sp){let ty=id?(spots.find(x=>x.id===id)||{}).type:'danger';
+ body.querySelectorAll('[data-ty]').forEach(b=>b.onclick=()=>{ty=b.dataset.ty;body.querySelectorAll('[data-ty]').forEach(x=>x.classList.toggle('on',x===b))});
+ const sv=document.getElementById('spsave');if(sv)sv.onclick=()=>{const n=$('#spn').value.trim(),note=$('#spnote').value.trim();
+  let o=id&&spots.find(x=>x.id===id);
+  if(o)Object.assign(o,{type:ty,n,note});else{o={id:Date.now().toString(36),la:sp.la,lo:sp.lo,type:ty,n,note,date:today()};spots.push(o)}
+  if(!store.set('spots',spots)){toast("Couldn't save in this browser");return}
+  if(dropM){dropM.remove();dropM=null}drawSpots();toast((SPT[ty]||SPT.note).l+' spot saved on this device');openSaved(o.id)};
+ const dl=document.getElementById('spdel');if(dl)dl.onclick=()=>{const i=spots.findIndex(x=>x.id===id);if(i<0)return;if(!confirm('Delete this spot?'))return;spots.splice(i,1);store.set('spots',spots);drawSpots();detail=null;render();toast('Spot deleted')}}
+function openSaved(id){const o=spots.find(x=>x.id===id);if(!o)return;sel=null;redraw();if(dropM){dropM.remove();dropM=null}
+ const sp={la:o.la,lo:o.lo,n:o.n},t=SPT[o.type]||SPT.note;
+ detail=()=>`<button class="back" id="bback">‹ Back</button><div class="kick" style="color:${t.c}">${esc(t.l)} · your spot · only on this device</div><h2>${esc(o.n||t.l)}</h2>
+ ${o.note?`<p>${esc(o.note)}</p>`:''}<div class="mute">Marked ${esc(o.date||'')}</div>
+ ${spotHtml(sp)}${nearInfo(o.la,o.lo)}<h3>Edit</h3>${spotForm(o)}`;
+ detail.spot=sp;detail.form=()=>bindSpotForm(id,sp);render();openSheet()}
 function openGauge(gi){const g=gauges[gi],f=gfac[gi];sel=null;redraw();
  detail=()=>`<button class="back" id="bback">‹ Back</button><div class="kick">USGS stream gauge ${esc(g.site)}</div><h2>${esc(title(g.name))}</h2>
  <div class="facts"><div><span>Gauge read</span><b>${fmtQ(g.qobs)}</b></div><div><span>Model said</span><b>${fmtQ(g.qmodel)}</b></div>
@@ -827,10 +870,11 @@ function openLake(k){sel=null;redraw();const c=map.getCenter();
 
 function bind(){
  body.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{const s=D.stretches[+b.dataset.st];const pc=b.dataset.pc!=null?+b.dataset.pc:null;fitStretch(s);openStretch(s.k,pc)});
+ body.querySelectorAll('[data-spot]').forEach(b=>b.onclick=()=>{const o=spots.find(x=>x.id===b.dataset.spot);if(!o)return;map.setView([o.la,o.lo],Math.max(map.getZoom(),14));openSaved(o.id)});
  body.querySelectorAll('[data-tr]').forEach(b=>b.onclick=()=>{const t=tracks[+b.dataset.tr];t.show=true;map.fitBounds(L.latLngBounds(t.c),{padding:[40,40]});redraw()});
  body.querySelectorAll('[data-rep]').forEach(b=>b.onclick=()=>{const r=reports.find(x=>x.id===b.dataset.rep);if(!r)return;map.setView([r.la,r.lo],Math.max(map.getZoom(),13));const i=nearestPiece(r.la,r.lo,30);if(i!=null)openStretch(P[i].st,i)});
  const on=(id,ev,fn)=>{const e=document.getElementById(id);if(e)e[ev]=fn};
- on('bback','onclick',()=>{detail=null;sel=null;redraw();render()});
+ on('bback','onclick',()=>{detail=null;sel=null;if(dropM){dropM.remove();dropM=null}redraw();render()});
  const ck=(id,key,after)=>on(id,'onchange',e=>{S[key]=e.target.checked;saveS();after&&after()});
  ck('cgauge','gauge',()=>{applyStep();redraw();render()});ck('cblend','blend',()=>{applyStep();redraw()});ck('csmall','small',redraw);ck('croads','showRoads',redraw);
  ck('claunch','showLaunch',syncLayers);ck('cpins','showPins',syncLayers);ck('cgauges','showGauges',syncLayers);
@@ -847,11 +891,11 @@ function bind(){
  on('bpins','onclick',()=>$('#fpins').click());
  on('bpinsx','onclick',()=>{pins.length=0;store.set('pins',pins);drawPins();render();toast('Pins removed from this browser')});
  on('bgpx','onclick',()=>$('#fgpx').click());
- on('bcopy','onclick',async()=>{const data=JSON.stringify({v:1,pins,reports,marks,tracks:tracks.map(t=>({...t,show:false}))});
+ on('bcopy','onclick',async()=>{const data=JSON.stringify({v:1,pins,spots,reports,marks,tracks:tracks.map(t=>({...t,show:false}))});
   try{await navigator.clipboard.writeText(data);toast('Copied. Paste it into a note to keep a backup.')}catch(e){$('#pastebox').innerHTML=`<textarea rows="5" readonly>${esc(data)}</textarea><div class="mute">Copy this text by hand.</div>`}});
  on('bpaste','onclick',()=>{$('#pastebox').innerHTML=`<textarea id="pastet" rows="5" placeholder="Paste data copied from this map"></textarea><div class="btns"><button class="btn pri" id="pastego">Add to this browser</button></div>`;
   $('#pastego').onclick=()=>{try{const d=JSON.parse($('#pastet').value);const have=new Set(reports.map(r=>r.id));(d.reports||[]).forEach(r=>{if(!have.has(r.id))reports.push(r)});
-   Object.assign(marks,d.marks||{});if(d.pins&&d.pins.length&&!pins.length)pins.push(...d.pins);(d.tracks||[]).forEach(t=>{if(!tracks.some(x=>x.id===t.id))tracks.push(t)});
+   Object.assign(marks,d.marks||{});{const hs=new Set(spots.map(x=>x.id));(d.spots||[]).forEach(x=>{if(!hs.has(x.id))spots.push(x)});store.set('spots',spots);drawSpots()}if(d.pins&&d.pins.length&&!pins.length)pins.push(...d.pins);(d.tracks||[]).forEach(t=>{if(!tracks.some(x=>x.id===t.id))tracks.push(t)});
    store.set('reports',reports);store.set('marks',marks);store.set('pins',pins);store.set('tracks',tracks);drawPins();drawReports();render();toast('Added')}catch(e){toast('That text could not be read')}}});
 }
 function fitStretch(s){const a=map.unproject([s.bb[0],s.bb[1]],0),b=map.unproject([s.bb[2],s.bb[3]],0);map.fitBounds(L.latLngBounds(a,b),{padding:[50,50],maxZoom:14})}
@@ -897,10 +941,19 @@ $('#q').onkeydown=e=>{if(e.key==='Escape'){sugg.style.display='none'}if(e.key===
 document.addEventListener('click',e=>{if(!$('#top').contains(e.target))sugg.style.display='none'});
 
 // ---------- map click
-map.on('click',e=>{const x=wx(e.latlng.lng),y=wy(e.latlng.lat);const i=hit(x,y,9);
+map.on('click',e=>{if(Date.now()<noClickUntil)return;const x=wx(e.latlng.lng),y=wy(e.latlng.lat);const i=hit(x,y,9);
  if(i!=null){openStretch(P[i].st,i);return}const k=lakeAt(x,y);if(k){openLake(k);return}
+ if(dropM){dropM.remove();dropM=null}
  if(detail){detail=null;sel=null;redraw();render()}});
 map.on('moveend',()=>{if(!detail&&(tab==='now'||tab==='str'))render()});
+map.on('contextmenu',e=>{if(e.originalEvent)e.originalEvent.preventDefault();dropPin(e.latlng)});
+(function(){const el=map.getContainer();let tm=null,x0=0,y0=0,t0=0;
+ const clear=()=>{if(tm){clearTimeout(tm);tm=null}};
+ el.addEventListener('touchstart',e=>{clear();if(e.touches.length!==1)return;const t=e.touches[0];x0=t.clientX;y0=t.clientY;
+  t0=Date.now();tm=setTimeout(()=>{tm=null;const r=el.getBoundingClientRect();dropPin(map.containerPointToLatLng([x0-r.left,y0-r.top]))},600)},{passive:true});
+ el.addEventListener('touchmove',e=>{const t=e.touches[0];if(!t||Math.hypot(t.clientX-x0,t.clientY-y0)>10)clear()},{passive:true});
+ el.addEventListener('touchend',e=>{clear();if(lastDrop>=t0&&t0){noClickUntil=Date.now()+600;if(e.cancelable)e.preventDefault()}},{passive:false});el.addEventListener('touchcancel',clear,{passive:true});
+ el.addEventListener('contextmenu',e=>e.preventDefault())})();
 
 // ---------- tabs, collapse, phone sheet
 document.querySelectorAll('.tabs [role=tab]').forEach(b=>b.onclick=()=>{setTab(b.id.slice(4));openSheet()});
