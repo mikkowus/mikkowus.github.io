@@ -93,7 +93,7 @@ button:focus-visible,input:focus-visible,a:focus-visible,.row:focus-visible{outl
 <li>NY state parks: no one may cut any tree or plant (9 NYCRR 375.1(e)).</li>
 <li>County, city and town land, land trusts and colleges: rules vary and weren't checked. Ask the owner first.</li>
 </ul></details></div>
-<header><h1>Christmas tree finder</h1><p>Evergreens on public land around Cortland, NY, from November 2026 satellite imagery</p></header>
+<header><h1>Christmas tree finder</h1><p>Evergreens on public land around Cortland, NY, from leaf-off aerial photos and November 2026 satellite imagery</p></header>
 <main>
 <div class="mapwrap"><div id="map" aria-label="Map of conifers and public land"></div><div id="status">Loading map data…</div></div>
 <aside>
@@ -101,7 +101,7 @@ button:focus-visible,input:focus-visible,a:focus-visible,.row:focus-visible{outl
 <h2>Map layers</h2>
 <div class="layers" id="layers"></div>
 <p class="mute" id="aerialnote" hidden style="margin:6px 0">The sharp NY aerial photos (1 ft) appear when this page is opened on its own website. This preview can't load them, so the background here is the 10 m satellite image.</p>
-<div class="key" style="margin:8px 0"><div><span class="sw" style="border-color:#00f5d4;background:#00f5d42e;border-width:3px"></span><span><b>Likely conifer patch.</b> Tap one for its size, the land rules and the nearest parking. A thinner outline is a weaker signal. Zoomed out, patches show as dots.</span></div></div>
+<div class="key" style="margin:8px 0"><div><span class="sw" style="border-color:#00f5d4;background:#00f5d42e;border-width:3px"></span><span><b>Likely conifer patch.</b> Tap one for its size, the land rules and the nearest parking. A thinner outline is a weaker signal. Zoomed out, patches show as dots, and only the larger ones (10 acres or more) at the widest view.</span></div></div>
 <p class="mute" style="margin:4px 0 8px">Zoom in to see trails and parking. The heat map shades how dense the conifers are:</p><div class="ramp" aria-hidden="true"></div><div><span>A few conifers</span><span>Dense conifer stands</span></div>
 <div class="key" id="key"></div>
 </div>
@@ -179,7 +179,7 @@ function setBase(k){const b=bases();for(const n in b)if(b[n]&&n!==k)map.removeLa
 const rnd=L.canvas({padding:.3});
 const layers={};const want={trails:true,parking:true,patches:true};const MINZ={trails:11,parking:12};
 function gate(){const z=map.getZoom();for(const k in MINZ){const l=layers[k];if(!l)continue;const on=want[k]&&z>=MINZ[k];on?map.addLayer(l):map.removeLayer(l)}
- if(layers.patchPoly){const big=z>=12;(want.patches&&big)?map.addLayer(layers.patchPoly):map.removeLayer(layers.patchPoly);(want.patches&&!big)?map.addLayer(layers.patchDot):map.removeLayer(layers.patchDot)}}
+ if(layers.patchPoly){const sh=(l,on)=>on?map.addLayer(l):map.removeLayer(l),w=want.patches;sh(layers.patchPoly,w&&z>=12);sh(layers.patchDot,w&&z>=11&&z<12);sh(layers.patchDotBig,w&&z<11)}}
 const CONF={high:['Strong signal','#00f5d4',3,null],medium:['Good signal','#00f5d4',2,null],low:['Weak signal','#9ffcf0',1.6,'5 4']};
 const mi=km=>{const m=km*0.6214;return m<0.1?'right here':(m<10?m.toFixed(1):Math.round(m))+' mi'};
 const gmaps=(la,lo)=>`https://www.google.com/maps/dir/?api=1&destination=${(+la).toFixed(5)},${(+lo).toFixed(5)}`;
@@ -240,7 +240,8 @@ buildKey();buildChips();
   const patches=await getJSON('data/patches.json');
   const pst=f=>{const k=CONF[f.properties.conf];return{color:k[1],weight:k[2],dashArray:k[3],opacity:1,fillColor:'#00f5d4',fillOpacity:f.properties.conf==='low'?.08:.18,renderer:rnd}};
   layers.patchPoly=L.geoJSON(patches,{pane:'overlayPane',style:pst,onEachFeature:(f,lay)=>lay.bindPopup(()=>patchHtml(f.properties),{maxWidth:300})});
-  layers.patchDot=L.layerGroup(patches.features.filter(f=>f.properties.ac>=1).map(f=>{const p=f.properties;return L.circleMarker([p.lat,p.lon],{renderer:rnd,radius:Math.min(9,2.5+Math.sqrt(p.ac)/2),color:'#062b26',weight:1,fillColor:CONF[p.conf][1],fillOpacity:p.conf==='low'?.5:.9}).bindPopup(()=>patchHtml(p),{maxWidth:300})}));
+  const dot=(min)=>L.layerGroup(patches.features.filter(f=>f.properties.ac>=min).map(f=>{const p=f.properties;return L.circleMarker([p.lat,p.lon],{renderer:rnd,radius:Math.min(7,2+Math.sqrt(p.ac)/3),color:'#062b26',weight:1,fillColor:CONF[p.conf][1],fillOpacity:.9}).bindPopup(()=>patchHtml(p),{maxWidth:300})}));
+  layers.patchDot=dot(1);layers.patchDotBig=dot(10);
   const showZ=()=>{const z=map.getZoom();layers.towns.eachLayer(m=>{const r=m.options.rank,el=m.getElement();if(el)el.style.display=(r===1||(r===2&&z>=10)||(r===3&&z>=12))?'':'none'})};
   gate();map.on('zoomend',gate);
   say('Loading roads…');
