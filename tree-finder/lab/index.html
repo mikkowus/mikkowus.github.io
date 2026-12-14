@@ -339,12 +339,12 @@ const ly={};let hl=null,pinM=null,meM=null;
 // keeps dark, strongly green-reflecting, textured pixels (evergreen needles in early spring), and marks the
 // brightest point of each crown. Results are kept per square and drawn by a canvas tile layer.
 const LP={g:null,b:null,drop:new Map()};
-fetch('/tree-finder/lab/peaks.json?v='+Date.now()).then(r=>r.json()).then(a=>{const g=new Map();let b=[1e99,1e99,-1e99,-1e99];
- for(const p of a){const k=Math.floor(p[0]/20)+','+Math.floor(p[1]/20);if(!g.has(k))g.set(k,[]);g.get(k).push(p);b=[Math.min(b[0],p[0]),Math.min(b[1],p[1]),Math.max(b[2],p[0]),Math.max(b[3],p[1])]}
- LP.g=g;LP.b=[b[0]+15,b[1]+15,b[2]-15,b[3]-15];TR.done.clear();TR.cache.clear();if(typeof trees!=='undefined')trees.redraw()});
+fetch('/tree-finder/lab/peaks.json?v='+Date.now()).then(r=>r.json()).then(d=>{const g=new Map();
+ for(const p of d.p){const k=Math.floor(p[0]/20)+','+Math.floor(p[1]/20);if(!g.has(k))g.set(k,[]);g.get(k).push(p)}
+ LP.g=g;LP.boxes=d.boxes;TR.done.clear();TR.cache.clear();if(typeof trees!=='undefined')trees.redraw()});
 function lpSnap(k,o){const out=[],drop=[],used=new Set();
  for(let i=0;i<o.length;i+=2){const X=o[i],Y=o[i+1];
-  if(!LP.g||X<LP.b[0]||X>LP.b[2]||Y<LP.b[1]||Y>LP.b[3]){out.push(X,Y,-1);continue}
+  if(!LP.g||!LP.boxes.some(b=>X>b[0]&&X<b[2]&&Y>b[1]&&Y<b[3])){out.push(X,Y,-1);continue}
   let best=null,bd=1e9;const cx=Math.floor(X/20),cy=Math.floor(Y/20);
   for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const c=LP.g.get((cx+dx)+','+(cy+dy));if(c)for(const p of c){const d=(p[0]-X)**2+(p[1]-Y)**2;if(d<bd){bd=d;best=p}}}
   if(best&&bd<4.2*4.2){if(!used.has(best)){used.add(best);out.push(best[0],best[1],best[2])}}else drop.push(X,Y)}
@@ -397,7 +397,7 @@ function trDraw(t,c){const d=t.width/256,sh=c.z-17,sx=c.x>>sh,sy=c.y>>sh,n=2**c.
   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const pts=TR.done.get((sx+dx)+'/'+(sy+dy));if(!pts)continue;
    for(let i=0;i<pts.length;i+=3){if(!test(pts[i+2]))continue;const px=(pts[i]-x0)*sc,py=(y1-pts[i+1])*sc;if(px<-rr||py<-rr||px>S+rr||py>S+rr)continue;g.moveTo(px+rr,py);g.arc(px,py,rr,0,7)}}
   g.fill();g.stroke()}
- if(new URLSearchParams(location.search).has('drop')){g.strokeStyle='#ff2bd6';g.lineWidth=2*d;g.beginPath();
+ if(true){g.strokeStyle='#ff2bd6';g.lineWidth=2*d;g.beginPath();
   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const pts=LP.drop.get((sx+dx)+'/'+(sy+dy));if(!pts)continue;
    for(let i=0;i<pts.length;i+=2){const px=(pts[i]-x0)*sc,py=(y1-pts[i+1])*sc;g.moveTo(px-3*d,py-3*d);g.lineTo(px+3*d,py+3*d);g.moveTo(px+3*d,py-3*d);g.lineTo(px-3*d,py+3*d)}}
   g.stroke()}
