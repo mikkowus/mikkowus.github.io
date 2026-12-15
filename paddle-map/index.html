@@ -488,7 +488,7 @@ const redraw=()=>can._c&&can.reset();
 // flow at a piece (gauge-corrected when that's on), depth at its shallow spots (cm), above bankfull
 const gf=i=>{const p=P[i];return S.gauge&&p.gauge>=0&&gfac[p.gauge]?gfac[p.gauge]:1};
 const qAt=(i,t)=>{const r=Q[P[i].fi];const v=r?r[t]:null;return v==null?null:v*gf(i)};
-const dOfQ=(i,q)=>P[i].kc*Math.pow(Math.max(q,0),D.meta.expo)*100;
+const dOfQ=(i,q)=>P[i].kc*Math.pow(Math.max(q,0),P[i].ex)*100;
 const dAt=(i,t)=>{const p=P[i];if(p.canal)return 999;const q=qAt(i,t);return q==null?NaN:dOfQ(i,q)};
 const hiAt=(i,t)=>{const q=qAt(i,t);return q!=null&&P[i].qbf>0&&q>P[i].qbf};
 function applyStep(){
@@ -728,13 +728,7 @@ function renderHow(){
  <li><b>Local slope:</b> the drop over that one 250 m piece.</li>
  <li><b>River slope:</b> the typical drop for that whole reach, half from my elevation reading and half from USGS's own reach slope. It is never set below 0.2 m per km, because even flat-looking water moves.</li>
  </ul>
- <p>When a piece drops much faster than the river around it, it is almost always a riffle or gravel bar, which is where you scrape. So each piece gets a <b>riffle factor</b>:</p>
- <ul>
- <li>local slope at least 2 times the river slope, or steeper than 1.5%: depth × 0.5</li>
- <li>1.2 to 2 times: depth × 0.65</li>
- <li>0.6 to 1.2 times (normal): depth × 0.8</li>
- <li>flatter than the river around it (a pool): depth × 1.0</li>
- </ul>
+ <p>When a piece drops much faster than the river around it, it is almost always a riffle or gravel bar, which is where you scrape. A piece whose local slope is at least 2 times the river slope, or steeper than 1.5%, counts as a riffle. Part 4 says how much shallower that makes it.</p>
 
  <h3>3. How much water is flowing</h3>
  <p>Flow comes from NOAA's National Water Model, which runs for every stream in the country. It is driven by measured rain and snow (radar plus rain gauges) and by snowmelt and soil moisture, and it nudges itself toward USGS gauge readings. Rain and weather enter the map this way: when it rains, the model's flow goes up, and the depths follow. The 10-day forecast uses the model's medium-range run, which is driven by the GFS weather forecast.</p>
@@ -743,19 +737,23 @@ function renderHow(){
  <p>So if the model says a creek is running at 3 times its normal, the map uses 3 times that creek's USGS average. Where the USGS average looks broken (less than a third of what the drainage area suggests), I use 0.02 m³/s per km² of drainage instead, which is about normal for this part of New York. The model average comes from its daily flows for ${esc(D.meta.years)}.</p>
 
  <h3>4. From flow to depth</h3>
- <p>This is the core of the map. It uses Manning's equation, the standard formula engineers use for how deep water runs in a channel of a given width, slope and roughness:</p>
- <p>${ex}flow = (1/n) × width × depth^(5/3) × √slope${xe}</p>
- <p>Turned around to give depth:</p>
- <p>${ex}depth = ( n × flow ÷ (width × √slope) )^0.6${xe}</p>
+ <p>This is the core of the map. The first version used Manning's equation with a width guessed from drainage area. When I checked it against real measurements it was off in a consistent way: creeks came out too shallow and big rivers too deep at low water, because the guessed widths were two to three times too narrow on big rivers. So depth now comes straight from measurements.</p>
+ <p>USGS hydrologists wade across a river at each gauge several times a year and measure its width, depth and flow. I took about 41,800 of those wading measurements since 1995 at 372 New York gauges, matched each one to its piece of river, and fitted one formula to all of them:</p>
+ <p>${ex}average depth = A × flow^B × slope^−0.04${xe}</p>
  <ul>
- <li><b>n, roughness:</b> 0.04 for creeks and 0.035 for rivers draining more than 500 km². That is a typical value for gravel and cobble streams.</li>
- <li><b>Width:</b> nobody has measured most creek widths, so I estimate the full-bank width from drainage area with a regional-curve formula of the kind used for Northeast streams: ${ex}width at bankfull (m) = 2.70 × drainage area (km²)^0.352${xe}. A 100 km² creek is about 13 m wide at bankfull; a 1,000 km² river about 30 m.</li>
- <li><b>Width at lower flows:</b> a river gets narrower as it drops, but slowly. I use ${ex}width = bankfull width × (flow ÷ bankfull flow)^0.15${xe}, a common hydraulic-geometry rule. 0.15 is on the low side on purpose, because riffles change width less than pools.</li>
- <li><b>Bankfull flow:</b> the typical biggest flow of the year, taken as the middle (median) of the yearly highest daily flow over ${esc(D.meta.years)}. Roughly the flood that comes back every two years.</li>
+ <li><b>A</b> depends on the river's normal flow (its long-run average), so a creek and a big river get their own curves. At its average flow a small brook runs about 6 in deep, a 100 km² creek about 1 ft, a 1,000 km² river about 1.5 to 2 ft and the Susquehanna or Genesee about 4 to 5 ft.</li>
+ <li><b>B</b> is how fast depth changes with flow. For creeks and mid-size rivers it is about 0.3: halve the flow and the water drops to about 80% of its depth. For the biggest rivers it rises to 0.5, because they spread out over gravel bars and drop faster.</li>
+ <li><b>Slope</b> matters only a little once the river's size is known; steeper water runs slightly shallower and faster.</li>
  </ul>
- <p>Putting width into the depth formula and simplifying gives one number per piece and a power of flow:</p>
- <p>${ex}shallow-spot depth = riffle factor × C × flow^0.51${xe}</p>
- <p>where C holds the roughness, width and slope for that piece. That is what each piece stores, so the page can redo the depth instantly for any flow. The exponent 0.51 means depth grows a bit faster than the square root of flow: twice the flow gives about 1.4 times the depth, and a quarter of the flow gives about half the depth.</p>
+ <p>USGS measures at a straight, even spot, which at low water is deeper than the riffles you scrape over. To get the riffles, I used each gauge's own stage readings: the river level that controls a natural gauge at low water is set by a riffle or gravel bar just downstream, and the stage at which flow would stop tells you how high the water stands over that bar's deepest line. That gives the depth on the best line over a real riffle, measured thousands of times at 185 New York gauges. Compared with the average depth above:</p>
+ <ul>
+ <li><b>Riffle factor:</b> on a riffle piece (part 2) the best line is about 0.88 times the average depth; elsewhere about the same as the average. (The data says a little deeper than average on flat water; I don't go above 1 so the map stays on the safe side.)</li>
+ <li>Riffles drop faster than the river around them as the water goes down: at a tenth of normal flow they are about three quarters as deep as the formula alone says.</li>
+ <li>Big rivers spread over wide gravel bars, so their riffles are shallower for their size: from about 1,700 cfs average flow upward the depth is cut step by step, to 0.62 times for rivers averaging about 8,800 cfs or more.</li>
+ </ul>
+ <p>${ex}shallow-spot depth = riffle factor × average depth × (flow ÷ average flow)^0.12${xe}</p>
+ <p>Each piece stores its own numbers, so the page can redo the depth instantly for any flow.</p>
+ <p><b>How good is it?</b> I tested it fairly: the gauges were split into five groups, and each group was predicted by a formula fitted only to the other four. At low water (under half the normal flow) the new formula lands within 1.5 times the measured depth 73% of the time and within 2 times 93% of the time. The old one managed 39% and 64%. Big rivers (over 2,000 km²) at low water went from reading about 1.5 times too deep to about 1.2 times, and creeks from reading about half the real depth to about right. For the shallow spots themselves, checked against the riffle depths at the 185 gauges at low water, the old map was within 2 times only 54% of the time: it put creeks at about a third of their real riffle depth and big rivers 1.2 to 1.6 times too deep. The new one is within 2 times 80% of the time and reads 0.76 to 0.98 of the real depth across all river sizes, a little on the shallow side on purpose. The same formulas are used in Quebec, where these measurements aren't published.</p>
  <p>Above bankfull flow a piece is marked as high and pushy. Canals and canalized navigation rivers (the big lower parts of the Seneca, Oneida, Oswego and Clyde rivers) are treated as always deep enough.</p>
 
  <h3>5. Correcting with USGS gauges</h3>
@@ -781,7 +779,7 @@ function renderHow(){
  ${D.meta.qc?(()=>{const q=D.meta.qc,l=q.loo||{};return `<h3>9. Quebec</h3>
  <p>Quebec uses Canadian data and works without a flow model, so it is built differently from New York.</p>
  <ul>
- <li><b>Rivers:</b> Natural Resources Canada's National Hydro Network (NHN), drawn at 1:50,000, with the same 8 km² cut-off and 250 m pieces. In wide rivers only the main channel is kept, so side channels don't double up. Rapids and falls are NHN's own mapped ones, and a piece at mapped rapids gets the strongest riffle factor (× 0.5).</li>
+ <li><b>Rivers:</b> Natural Resources Canada's National Hydro Network (NHN), drawn at 1:50,000, with the same 8 km² cut-off and 250 m pieces. In wide rivers only the main channel is kept, so side channels don't double up. Rapids and falls are NHN's own mapped ones, and a piece at mapped rapids counts as a riffle.</li>
  <li><b>Slope and drainage area:</b> from Canada's 30 m elevation model (MRDEM), smoothed the same way. The drainage area is worked out from the same model, with the part of a river that lies in Vermont, New Hampshire or New York added from the USGS data, and nudged to match the area Environment Canada publishes for each of its gauges.</li>
  <li><b>Flow:</b> Canada has no flow model like NOAA's, so each river borrows the day-to-day pattern of real gauges. ${q.gauges} Environment Canada and Quebec (CEHQ) gauges have daily records for ${esc(q.years)}. A river with a gauge on it uses that gauge, scaled by drainage area. A river without one uses a blend of the three most similar gauges nearby, weighted toward ones of a similar size and closer by. The depth formula and the monthly odds then work exactly as in parts 4 and 7.</li>
  <li><b>Now:</b> ${q.live} of those gauges report live. Today's flow on every Quebec river is its average flow times how high those gauges are running against their own averages, refreshed once a day. Quebec has no flow forecast, so its rivers go grey after today on the time slider.</li>
@@ -793,7 +791,7 @@ function renderHow(){
  <ul>
  <li>Depth is a typical riffle, not a measured one. Gravel bars, wood, beaver dams, weed beds and braided sections aren't known yet.</li>
  <li>Below lakes and reservoirs (Owasco, Skaneateles, Cazenovia, Keuka and Conesus outlets, and below flood-control dams) flows are set by people and the model can be far off.</li>
- <li>Width comes from a regional average. A creek that is unusually wide and flat will be shallower than shown; a narrow, channelized one deeper.</li>
+ <li>Depth comes from the average of many measured rivers of the same size. A creek that is unusually wide and flat will be shallower than shown; a narrow, channelized one deeper.</li>
  <li>The elevation model shows the water surface, not the riverbed, so it sees slope well but not pools and bars directly.</li>
  <li>Flows refresh once a day (latest model run ${esc(D.meta.times[0])} UTC). Gauge readings load live when the page can reach USGS.</li>
  <li>Ice isn't modelled. In winter, check for ice before you go.</li>
@@ -1156,7 +1154,7 @@ function addPieces(rows){const n0=N,add=rows.length;if(!add)return;const ix=IX;
  for(let k=0;k<add;k++){const i=n0+k,r=rows[k],a=dec[k];XY.set(a,XYN);OFF[i]=XYN;XYN+=a.length;BB.set(bbOf(a),i*4);
   const mid=Math.floor(a.length/4)*2,ll=map.unproject([a[mid],a[mid+1]],0);
   const p={name:r[ix.name],da:r[ix.da],slope:r[ix.slope],k:r[ix.k],qthr:r[ix.qthr],fi:r[ix.fi],kc:r[ix.kc],qbf:r[ix.qbf],p6:r[ix.p6],p12:r[ix.p12],canal:r[ix.canal],gauge:r[ix.gauge],
-   seff:r[ix.seff],qmean:r[ix.qmean],fid:r[ix.fid],lp:r[ix.lp],pos:r[ix.pos],h:ix.h!=null?r[ix.h]:-1,la:ll.lat,lo:ll.lng};
+   seff:r[ix.seff],qmean:r[ix.qmean],fid:r[ix.fid],lp:r[ix.lp],pos:r[ix.pos],h:ix.h!=null?r[ix.h]:-1,ex:ix.ex!=null?r[ix.ex]:D.meta.expo,la:ll.lat,lo:ll.lng};
   const q=Q[p.fi];p.qnow=q&&q[0]!=null?q[0]:null;P.push(p);
   let l=lpMap.get(p.lp);if(!l)lpMap.set(p.lp,l=[]);l.push(i);touched.add(p.lp)}
  N=n0+add;OFF[N]=XYN;
