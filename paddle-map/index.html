@@ -22,7 +22,7 @@ a{color:#7fe7d3}
 .leaflet-container{font:inherit;background:#0f1916}
 #side{position:fixed;left:12px;top:12px;bottom:12px;width:392px;display:flex;flex-direction:column;gap:8px;z-index:1000;pointer-events:none}
 #side>*{pointer-events:auto}
-.clu div{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:700 12px/1 Barlow,system-ui,sans-serif;color:#05100c;border:2px solid #05100c;box-shadow:0 0 0 2px rgba(255,255,255,.25),0 2px 8px rgba(0,0,0,.5)}.clu-launch div{background:#00f5d4}.clu-fish div{background:#8ecae6}.clu-hand div{background:#04201b;color:#00f5d4;border-color:#00f5d4}.clu-pin div{background:#fff}.clu-gauge div{background:#c9d3ce}.clu-big div{width:36px;height:36px;font-size:13px}
+.clu{display:grid;place-items:center}.clu div{width:21px;height:21px;border-radius:50%;display:grid;place-items:center;font:700 10px/1 Barlow,system-ui,sans-serif;color:#05100c;border:1.5px solid #05100c;box-shadow:0 0 0 1.5px rgba(255,255,255,.25),0 1px 5px rgba(0,0,0,.5)}.clu-launch div{background:#00f5d4}.clu-fish div{background:#8ecae6}.clu-hand div{background:#04201b;color:#00f5d4;border-color:#00f5d4}.clu-pin div{background:#fff}.clu-gauge div{background:#c9d3ce}.clu-big div{width:25px;height:25px;font-size:11px}
 #hud{margin-top:10px}#hud summary{cursor:pointer;font-weight:600;padding:6px 0}.hul{padding-left:22px;margin-bottom:4px}.hul .ck{font-size:13px;min-height:26px;margin:2px 0}
 #top{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 8px 30px rgba(0,0,0,.35);padding:12px 12px 10px;position:relative}
 .brand{display:flex;gap:10px;align-items:center;margin-bottom:10px}
@@ -532,7 +532,7 @@ const nearestPiece=(la,lo,px)=>hit(wx(lo),wy(la),px);
 const ptsR=L.canvas({pane:'pts',padding:.3,tolerance:7}); // easier to tap a pin with a finger
 // launches, your pins and gauges group into numbered bubbles when zoomed out (tap one to zoom in), like the windy map
 const cluster=kind=>L.markerClusterGroup?L.markerClusterGroup({disableClusteringAtZoom:12,maxClusterRadius:z=>z<9?80:z<11?55:40,showCoverageOnHover:false,spiderfyOnMaxZoom:false,clusterPane:'pts',
- iconCreateFunction:c=>{const n=c.getChildCount();return L.divIcon({html:`<div>${n}</div>`,className:'clu clu-'+kind+(n>=50?' clu-big':''),iconSize:n>=50?[36,36]:[30,30]})}}):L.layerGroup();
+ iconCreateFunction:c=>{const n=c.getChildCount();return L.divIcon({html:`<div>${n}</div>`,className:'clu clu-'+kind+(n>=50?' clu-big':''),iconSize:[32,32]})}}):L.layerGroup();
 const gLaunch=cluster('launch'),gHand=cluster('hand'),gFish=cluster('fish'),gPins=cluster('pin'),gGauge=cluster('gauge'),gReports=L.layerGroup(),gSpots=L.layerGroup();
 const SPT={danger:{l:'Danger',c:'#ff3b5c',g:'!'},launch:{l:'Launch or take-out',c:'#00f5d4',g:'L'},portage:{l:'Portage or carry',c:'#ff8616',g:'P'},shallow:{l:'Shallow spot',c:'#c77dff',g:'S'},good:{l:'Good water',c:'#2ee59d',g:'G'},note:{l:'Note',c:'#ffd166',g:'•'}};
 const spotIcon=(t,big)=>{const q=t==='drop'?{c:'#ffffff',g:'+'}:(SPT[t]||SPT.note),c=q.c,g=q.g,w=big?30:24;return L.divIcon({className:'dpin',iconSize:[w,w*1.3],iconAnchor:[w/2,w*1.3],
