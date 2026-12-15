@@ -93,6 +93,7 @@ select,input[type=text],input[type=date],input[type=number],textarea{background:
 #windkey .bar{width:180px;height:8px;border-radius:4px;margin:4px 0 2px}#windkey .ticks{display:flex;justify-content:space-between;color:var(--mute)}
 @media (max-width:760px){#windkey{top:12px;bottom:auto;right:12px}}
 .locbtn{width:34px;height:34px;display:flex;align-items:center;justify-content:center;background:#fff;border:0;border-radius:4px;cursor:pointer}.locbtn[aria-busy=true]{opacity:.6}
+.lyrwrap{position:relative}.lyrpop{position:absolute;left:44px;top:0;width:250px;background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:8px 10px;box-shadow:0 4px 18px #0008;font:14px/1.3 Barlow,sans-serif;z-index:1000}.lyrpop[hidden]{display:none}.lyrpop h4{margin:0 0 6px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;opacity:.75}.lyrpop label{display:flex;align-items:center;gap:8px;min-height:34px;cursor:pointer}.lyrpop input{width:18px;height:18px;margin:0}.lyrpop .dot{display:inline-block;width:11px;height:11px;border-radius:50%;flex:none}.lyrpop .sep{border-top:1px solid var(--line);margin:6px 0 2px}.lyrpop .mute{font-size:12px;opacity:.7;margin:2px 0 0}
 .dpin{background:none;border:0}.dpin svg{filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
 .types{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.ty{border:1px solid var(--line);background:#14201c;border-radius:20px;padding:6px 11px;font-size:13.5px;cursor:pointer}.ty.on{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c);color:var(--c)}
 .spot{background:#1a2823;border:1px solid var(--line);border-radius:10px;padding:10px;margin:10px 0}.spot .row{display:flex;justify-content:space-between;gap:8px;align-items:center;margin:4px 0}.spot .row span{color:var(--mute);font-size:13px}.spot code{font:500 14px/1.3 ui-monospace,monospace}
@@ -189,7 +190,7 @@ const wx=lo=>(lo+180)/360*256;
 const wy=la=>{const s=Math.sin(la*Math.PI/180);return (0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*256};
 
 // ---------- settings
-const S=Object.assign({minD:15,okD:30,goodD:60,gauge:true,showRoads:true,showLaunch:true,showHand:true,showFish:true,showPins:true,showGauges:true,small:true,blend:true,base:'relief',nysYear:'Latest',riverOp:1,reliefB:1.8,wind:false},store.get('settings',{}));
+const S=Object.assign({minD:15,okD:30,goodD:60,gauge:true,showRoads:true,showLaunch:true,showHand:true,showFish:true,showPins:true,showGauges:true,farPins:false,small:true,blend:true,base:'relief',nysYear:'Latest',riverOp:1,reliefB:1.8,wind:false},store.get('settings',{}));
 if(!(S.okD>S.minD&&S.okD<S.goodD))S.okD=Math.min(Math.max(30,S.minD+5),S.goodD-5);
 const fmtD=cm=>{const n=Math.round(cm/2.54);return n%12===0?(n/12)+' ft':n+' in'};
 const saveS=()=>store.set('settings',S);
@@ -343,6 +344,19 @@ const Locate=L.Control.extend({options:{position:'topleft'},onAdd(){const d=L.Do
  d.innerHTML='<button class="locbtn" id="blocate" type="button" title="Go to my location" aria-label="Go to my location"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="#2f7df6"/><circle cx="12" cy="12" r="8" fill="none" stroke="#333" stroke-width="2"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="#333" stroke-width="2"/></svg></button>';
  L.DomEvent.disableClickPropagation(d);d.querySelector('button').onclick=()=>locateMe(true).catch(()=>{});return d}});
 new Locate().addTo(map);
+// layers button: quick on/off for each kind of pin, the same settings as the boxes under Show
+const LYR=[['showLaunch','Boat ramps','background:#00f5d4;border:2px solid #04201b'],['showHand','Hand launches (zoom 9+)','background:#04201b;border:2px solid #00f5d4'],['showFish','Fishing access (zoom 10+)','background:#8ecae6;border:2px solid #0b2533'],['showGauges','Gauges','background:#e9f1ec;border:2px solid #000'],['showPins','My pins','background:#fff;border:2px solid #1a1200']];
+function lyrHtml(){return '<h4>Pins on the map</h4>'+LYR.map(([k,l,st])=>`<label><input type="checkbox" data-k="${k}" ${S[k]?'checked':''}><span class="dot" style="${st}"></span>${l}</label>`).join('')+
+ `<div class="sep"></div><label><input type="checkbox" data-k="farPins" ${S.farPins?'checked':''}>Also show them zoomed all the way out</label><div class="mute">Below zoom ${FAR_Z} the map shows only the water unless this is ticked.</div>`}
+const Layers=L.Control.extend({options:{position:'topleft'},onAdd(){const d=L.DomUtil.create('div','leaflet-bar lyrwrap');
+ d.innerHTML='<button class="locbtn" id="blayers" type="button" title="Pins on the map" aria-label="Pins on the map" aria-expanded="false" aria-controls="lyrpop"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5z" fill="#00c2a8" stroke="#333" stroke-width="1.6" stroke-linejoin="round"/><path d="m2 12 10 5 10-5M2 16l10 5 10-5" fill="none" stroke="#333" stroke-width="1.6" stroke-linejoin="round"/></svg></button><div class="lyrpop" id="lyrpop" hidden></div>';
+ L.DomEvent.disableClickPropagation(d);L.DomEvent.disableScrollPropagation(d);const b=d.querySelector('button'),pop=d.querySelector('.lyrpop');
+ const close=()=>{pop.hidden=true;b.setAttribute('aria-expanded','false')};
+ b.onclick=()=>{if(pop.hidden){pop.innerHTML=lyrHtml();pop.hidden=false;b.setAttribute('aria-expanded','true')}else close()};
+ pop.onchange=e=>{const k=e.target.dataset.k;if(!k)return;S[k]=e.target.checked;saveS();drawLaunches();syncLayers();render()};
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!pop.hidden){close();b.focus()}});
+ map.on('click',close);return d}});
+new Layers().addTo(map);
 const DRIVE=new Map();
 async function driveTo(la,lo){const k=`${ME.la.toFixed(3)},${ME.lo.toFixed(3)}>${la.toFixed(4)},${lo.toFixed(4)}`;if(DRIVE.has(k))return DRIVE.get(k);
  const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${ME.lo},${ME.la};${lo},${la}?overview=false`);if(!r.ok)throw new Error('route');
@@ -540,9 +554,11 @@ const spotIcon=(t,big)=>{const q=t==='drop'?{c:'#ffffff',g:'+'}:(SPT[t]||SPT.not
  html:`<svg viewBox="0 0 24 31" width="${w}" height="${w*1.3}"><path d="M12 30C12 30 2 18.5 2 11.5a10 10 0 0 1 20 0C22 18.5 12 30 12 30z" fill="${c}" stroke="#05100c" stroke-width="1.6"/><text x="12" y="15.5" text-anchor="middle" font-size="11" font-weight="800" font-family="Barlow,sans-serif" fill="#05100c">${g}</text></svg>`})};
 let dropM=null;
 // launch types: ramps show at every zoom; hand launches join the same bubbles from zoom 9 and fishing access shows from zoom 10, so wide views stay readable
+// zoomed out to state level (below FAR_Z) the map shows only the water, unless 'Also show them zoomed all the way out' is ticked
+const FAR_Z=8;
 const LTY={ramp:{l:'Boat ramp',f:'#00f5d4',s:'#04201b',w:1.5,r:5.5,z:0,g:gLaunch},hand:{l:'Hand launch',f:'#04201b',s:'#00f5d4',w:2.5,r:4.5,z:9,g:gLaunch},fish:{l:'Fishing access',f:'#8ecae6',s:'#0b2533',w:1.5,r:4.5,z:10,g:gFish}};
 const ltype=(src,a)=>src==='Fishing access'?'fish':/trailer|hard surface|concrete|gravel|ramp|marine|state park/i.test(a)?'ramp':/hand|car.?top|canoe|kayak|carry/i.test(a)?'hand':'ramp';
-let lastZ=null;map.on('zoomend',()=>{const z=map.getZoom(),a=lastZ;lastZ=z;if(a!==null&&(a<9)!==(z<9))drawLaunches();if(a===null||[9,10].some(t=>(a<t)!==(z<t)))syncLayers()});
+let lastZ=null;map.on('zoomend',()=>{const z=map.getZoom(),a=lastZ;lastZ=z;if(a!==null&&(a<9)!==(z<9))drawLaunches();if(a===null||[FAR_Z,9,10].some(t=>(a<t)!==(z<t)))syncLayers()});
 // pins are small and can't be tapped until you zoom in, so a tap at wide zoom reaches the river underneath
 const PIN_Z=11,pinOn=()=>map.getZoom()>=PIN_Z,pr=r=>pinOn()?r:r*0.6;let pinState=null;
 map.on('zoomend',()=>{if(pinState!==null&&pinState!==pinOn())addMarkers();pinState=pinOn()});
@@ -559,7 +575,7 @@ function drawLaunches(){gLaunch.clearLayers();gHand.clearLayers();gFish.clearLay
   L.circleMarker([l.la,l.lo],{renderer:ptsR,bubblingMouseEvents:false,interactive:pinOn(),radius:pr(st.r),color:st.s,weight:st.w,fillColor:st.f,fillOpacity:1}).bindTooltip(esc(l.n)).on('click',()=>openLaunch(l)).addTo(st.g)}}
 function drawPins(){gPins.clearLayers();pins.forEach((p,i)=>{L.circleMarker([p.la,p.lo],{renderer:ptsR,bubblingMouseEvents:false,interactive:pinOn(),radius:pr(5),color:'#1a1200',weight:1.5,fillColor:'#ffffff',fillOpacity:1}).bindTooltip(esc(p.n||'Dropped pin')).on('click',()=>openPin(i)).addTo(gPins)})}
 function drawReports(){gReports.clearLayers();for(const r of reports){L.circleMarker([r.la,r.lo],{renderer:ptsR,bubblingMouseEvents:false,interactive:pinOn(),radius:pr(7),color:'#fff',weight:2,fillColor:RATE[r.rate]?.c||'#999',fillOpacity:1}).bindTooltip('Your report · '+esc(r.date)).on('click',()=>{const i=nearestPiece(r.la,r.lo,30);if(i!=null)openStretch(P[i].st,i)}).addTo(gReports)}}
-function syncLayers(){const z=map.getZoom();[[gLaunch,S.showLaunch||S.showHand&&z>=LTY.hand.z],[gFish,S.showFish&&z>=LTY.fish.z],[gPins,S.showPins],[gGauge,S.showGauges],[gReports,true],[gSpots,true]].forEach(([g,on])=>on?g.addTo(map):g.remove())}
+function syncLayers(){const z=map.getZoom(),near=S.farPins||z>=FAR_Z;[[gLaunch,near&&(S.showLaunch||S.showHand&&z>=LTY.hand.z)],[gFish,near&&S.showFish&&z>=LTY.fish.z],[gPins,near&&S.showPins],[gGauge,near&&S.showGauges],[gReports,near],[gSpots,near]].forEach(([g,on])=>on?g.addTo(map):g.remove())}
 const title=s=>String(s||'').toLowerCase().replace(/\b(\w)/g,c=>c.toUpperCase()).replace(/\bNy\b/,'NY').replace(/\bAbv\b/,'above').replace(/\bBl\b/,'below').replace(/\bNr\b/,'near');
 
 // ---------- panel
@@ -619,9 +635,10 @@ function renderNow(){
  <label class="ck"><input type="checkbox" id="claunch" ${S.showLaunch?'checked':''}><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#00f5d4;border:2px solid #04201b;margin-right:4px;vertical-align:-1px"></span>Boat ramps (${launches.filter(l=>l.ty==='ramp').length})</label>
  <label class="ck"><input type="checkbox" id="chand" ${S.showHand?'checked':''}><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#04201b;border:2px solid #00f5d4;margin-right:4px;vertical-align:-1px"></span>Hand launches for canoes and kayaks (${launches.filter(l=>l.ty==='hand').length}), from zoom 9</label>
  <label class="ck"><input type="checkbox" id="cfish" ${S.showFish?'checked':''}><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#8ecae6;border:2px solid #0b2533;margin-right:4px;vertical-align:-1px"></span>DEC fishing access (${launches.filter(l=>l.fa).length}), from zoom 10</label>
- <div class="mute" style="margin:-2px 0 6px 22px">Zoomed out, launches group into numbered bubbles (fishing access in its own light blue ones); tap one to zoom in.</div>
+ <div class="mute" style="margin:-2px 0 6px 22px">Zoomed out, launches group into numbered bubbles (fishing access in its own light blue ones); tap one to zoom in. Zoomed out to state level, no pins show unless you tick the box below. The layers button on the map has these same switches.</div>
  <label class="ck"><input type="checkbox" id="cpins" ${S.showPins?'checked':''}>My pins (${pins.length})</label>
  <label class="ck"><input type="checkbox" id="cgauges" ${S.showGauges?'checked':''}>USGS gauges (${gauges.length})</label>
+ <label class="ck"><input type="checkbox" id="cfar" ${S.farPins?'checked':''}>Show pins zoomed all the way out too (below zoom ${FAR_Z})</label>
  <label class="ck"><input type="checkbox" id="croads" ${S.showRoads?'checked':''}>Roads and towns</label>
  ${renderHu()}`;
 }
@@ -943,7 +960,7 @@ function bind(){
  on('bback','onclick',()=>{detail=null;sel=null;if(dropM){dropM.remove();dropM=null}redraw();render()});
  const ck=(id,key,after)=>on(id,'onchange',e=>{S[key]=e.target.checked;saveS();after&&after()});
  ck('cgauge','gauge',()=>{applyStep();redraw();render()});ck('cblend','blend',()=>{applyStep();redraw()});ck('csmall','small',redraw);ck('croads','showRoads',()=>{redraw();loadMinor()});
- ck('claunch','showLaunch',()=>{drawLaunches();syncLayers()});ck('chand','showHand',()=>{drawLaunches();syncLayers()});ck('cfish','showFish',syncLayers);ck('cpins','showPins',syncLayers);ck('cgauges','showGauges',syncLayers);
+ ck('claunch','showLaunch',()=>{drawLaunches();syncLayers()});ck('chand','showHand',()=>{drawLaunches();syncLayers()});ck('cfish','showFish',syncLayers);ck('cpins','showPins',syncLayers);ck('cgauges','showGauges',syncLayers);ck('cfar','farPins',syncLayers);
  const num=(id,key)=>on(id,'onchange',e=>{const v=parseFloat(e.target.value);if(!isFinite(v))return;S[key]=Math.round(v*2.54);
   if(key==='minD'){if(S.okD<=S.minD+2)S.okD=S.minD+5;if(S.goodD<=S.okD+2)S.goodD=S.okD+5}
   else if(key==='okD'){if(S.okD<=S.minD+2)S.minD=Math.max(2,S.okD-5);if(S.goodD<=S.okD+2)S.goodD=S.okD+5}
