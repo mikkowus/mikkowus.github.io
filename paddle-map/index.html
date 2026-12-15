@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Paddle depth map</title>
-<meta name="claude:search" content="A research map of rivers, creeks, lakes and canals in New York, New England and southern Quebec, coloured by whether each stretch is deep enough to paddle a canoe now and over the next ten days. Click a river for its estimated shallow-spot depth, monthly odds, gauge readings and launch spots. Dark map in the style of a river-level or flood map.">
+<meta name="claude:search" content="A research map of rivers, creeks, lakes and canals in New York, New England, southern Quebec and the Ottawa area, coloured by whether each stretch is deep enough to paddle a canoe now and over the next ten days. Click a river for its estimated shallow-spot depth, monthly odds, gauge readings and launch spots. Dark map in the style of a river-level or flood map.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:ital,wght@0,400;0,500;0,600;0,700;1,500&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -138,7 +138,7 @@ select,input[type=text],input[type=date],input[type=number],textarea{background:
  <div id="top">
   <div class="brand">
    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 20c5-6 9-6 13 0s8 6 13 0" fill="none" stroke="#00f5d4" stroke-width="3" stroke-linecap="round"/><path d="M6 12c4 3 16 3 20 0l-2 4c-4 2-12 2-16 0z" fill="#ffd166"/></svg>
-   <div><h1>Paddle depth map</h1><div class="sub">NY, New England and southern Quebec · <span id="nhu"></span> watersheds · model run <span id="built"></span></div></div>
+   <div><h1>Paddle depth map</h1><div class="sub">NY, New England, southern Quebec and Ottawa · <span id="nhu"></span> watersheds · model run <span id="built"></span></div></div>
   </div>
   <div class="search"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="#9db1a6" stroke-width="2"/><path d="M15 15l6 6" stroke="#9db1a6" stroke-width="2" stroke-linecap="round"/></svg>
    <input id="q" type="search" placeholder="River, lake, launch, town or GPS" autocomplete="off" aria-label="Search"></div>
@@ -194,6 +194,10 @@ const inNY=p=>!isQ(p)&&!(D.meta.hu8[p.h]&&NEHU.test(D.meta.hu8[p.h][0]));
 
 // projection to zoom-0 world pixels
 const wx=lo=>(lo+180)/360*256;
+// portage trails from OpenStreetMap (data/portages.json: [[lat,lon,lat,lon,...],name]), loaded once, when first zoomed in
+let PORT=null,portTry=0;
+function loadPortages(){if(PORT||portTry>Date.now())return;portTry=Date.now()+60000;getJ('data/portages.json').then(a=>{PORT=a.map(([c,n])=>{const xy=new Float64Array(c.length);let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+ for(let j=0;j<c.length;j+=2){const x=wx(c[j+1]),y=wy(c[j]);xy[j]=x;xy[j+1]=y;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}return {xy,n,b:[x0,y0,x1,y1]}});redraw()}).catch(()=>{})}
 const wy=la=>{const s=Math.sin(la*Math.PI/180);return (0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*256};
 
 // ---------- settings
@@ -244,7 +248,7 @@ const spots=store.get('spots',[]);       // spots you marked by long-press: {id,
 // ---------- map
 const map=L.map('map',{zoomControl:true,preferCanvas:true,minZoom:4,maxZoom:21,zoomSnap:.5,wheelPxPerZoomLevel:90,attributionControl:true});
 map.attributionControl.setPrefix(false);
-map.attributionControl.addAttribution('USGS 3DEP, NHDPlus HR · NOAA National Water Model · NYS DEC, State Parks · Vermont ANR · NH GRANIT · Maine GeoLibrary · MassGIS · Connecticut DEEP · Natural Resources Canada · Environment Canada · CEHQ Québec · Overture Maps');
+map.attributionControl.addAttribution('USGS 3DEP, NHDPlus HR · NOAA National Water Model · NYS DEC, State Parks · Vermont ANR · NH GRANIT · Maine GeoLibrary · MassGIS · Connecticut DEEP · Natural Resources Canada · Environment Canada · CEHQ Québec · Overture Maps · portages © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>');
 L.control.scale({imperial:true,metric:true,position:'bottomleft',maxWidth:130}).addTo(map);
 map.createPane('relief').style.zIndex=200;
 map.createPane('water').style.zIndex=420;
@@ -524,6 +528,11 @@ function draw(ctx,r){
    for(const [lay,col,dash] of [[0,'#000',null],[1,'#d1001f',null],[2,'#fff',[2,3]]]){ctx.strokeStyle=col;ctx.setLineDash(dash||[]);ctx.lineCap=dash?'butt':'round';
     for(const [o,pl,half,w] of segs){ctx.lineWidth=lay===0?w+3.6:lay===1?w+1.6:Math.max(1,w*0.45);sub(pl,Math.max(0,o.c0-half),o.c0+half);ctx.stroke()}}
    ctx.setLineDash([]);ctx.lineCap='round'}}
+ // portage trails (OpenStreetMap): red and white like the dams, so the walking shows from zoom 8
+ if(!farZ&&S.obstLines!==false&&z>=8){if(!PORT)loadPortages();else{const W=ctx.canvas.width/r,H=ctx.canvas.height/r,pv=PORT.filter(p=>X(p.b[2])>-5&&X(p.b[0])<W+5&&Y(p.b[3])>-5&&Y(p.b[1])<H+5);
+  if(pv.length){const pth=p=>{const a=p.xy;ctx.moveTo(X(a[0]),Y(a[1]));for(let j=2;j<a.length;j+=2)ctx.lineTo(X(a[j]),Y(a[j+1]))};const lw=z<11?1.4:2.4;
+   for(const [col,w,dash] of [['#000',lw+2.6,null],['#d1001f',lw+1,null],['#fff',Math.max(1,lw*0.5),[3,3]]]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.setLineDash(dash||[]);ctx.lineCap=dash?'butt':'round';ctx.beginPath();for(const p of pv)pth(p);ctx.stroke()}
+   ctx.setLineDash([]);ctx.lineCap='round'}}}
  // tracks
  for(const t of tracks){if(!t.show)continue;ctx.strokeStyle='#ffffff';ctx.lineWidth=2.5;ctx.setLineDash([2,4]);ctx.beginPath();t.c.forEach((p,j)=>{const x=X(wx(p[1])),y=Y(wy(p[0]));j?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();ctx.setLineDash([])}
  // obstacles
@@ -687,6 +696,7 @@ function renderNow(){
   <div><span class="sw" style="background:var(--canal)"></span>canal or lake-fed channel, always deep</div>
   <div><svg width="30" height="12" aria-hidden="true"><rect x="9" y="3.5" width="12" height="5" fill="#fff" stroke="#000"/></svg>dam &nbsp;<svg width="16" height="12" aria-hidden="true"><path d="M2 2h12L8 11z" fill="#fff" stroke="#000"/></svg>waterfall &nbsp;<svg width="16" height="12" aria-hidden="true"><path d="M2 4q3-3.5 6 0t6 0M2 9q3-3.5 6 0t6 0" fill="none" stroke="#000" stroke-width="3.4" stroke-linecap="round"/><path d="M2 4q3-3.5 6 0t6 0M2 9q3-3.5 6 0t6 0" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>rapids (Quebec)</div>
   <div><svg width="30" height="12" aria-hidden="true"><path d="M3 6h24" stroke="#000" stroke-width="6.4" stroke-linecap="round"/><path d="M3 6h24" stroke="#d1001f" stroke-width="4.4" stroke-linecap="round"/><path d="M3 6h24" stroke="#fff" stroke-width="1.3" stroke-dasharray="2 3"/></svg>carry around a dam or waterfall (drawn at least a few pixels long, so it shows zoomed out)</div>
+  <div><svg width="30" height="12" aria-hidden="true"><path d="M3 9l8-5 8 4 8-5" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 9l8-5 8 4 8-5" fill="none" stroke="#d1001f" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 9l8-5 8 4 8-5" fill="none" stroke="#fff" stroke-width="1" stroke-dasharray="3 3"/></svg>portage trail, as mapped on OpenStreetMap</div>
   <div><svg width="30" height="14" aria-hidden="true"><circle cx="15" cy="7" r="5" fill="#00f5d4" stroke="#04201b" stroke-width="1.5"/></svg>public launch &nbsp;<svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="#ffffff" stroke="#1a1200" stroke-width="1.5"/></svg>your pin</div>
  </div>
  <h3>Map</h3>
@@ -724,7 +734,7 @@ const HUG=[['Lake Erie and Niagara',['0412','0426','0427']],['Genesee and west L
  ['Connecticut River',['0108']],['New Hampshire: Merrimack',['0107']],['Maine and New Hampshire: Saco, Presumpscot and Piscataqua',['0106']],
  ['Maine: Androscoggin',['0104']],['Maine: Kennebec and Dead',['0103']],['Maine: Penobscot',['0102']],['Maine: Allagash, St. John and Aroostook',['0101']],['Maine: coast and St. Croix',['0105']],
  ['Massachusetts and Rhode Island: Charles, Blackstone, Taunton, Narragansett Bay and Cape Cod',['0109']],['Connecticut: Thames, Quinnipiac and the coast',['01100001','01100002','01100003','01100004','01100007']],
- ['Quebec: St. Lawrence and Montréal',['Q0210','Q02MC','Q02OA']],['Quebec: north shore, Ottawa to Jacques-Cartier',['Q02L','Q02N','Q02OB','Q02OC','Q02PA','Q02PB','Q02PC','Q02PD']],
+ ['Quebec: St. Lawrence and Montréal',['Q0210','Q02MC','Q02OA']],['Ottawa area: eastern Ontario and the Outaouais',['Q02K','Q02LA','Q02LF','Q02LH']],['Quebec: north shore, Ottawa to Jacques-Cartier',['Q02LB','Q02LC','Q02LD','Q02N','Q02OB','Q02OC','Q02PA','Q02PB','Q02PC','Q02PD']],
  ['Quebec: south shore, Richelieu to Chaudière',['Q02OD','Q02OE','Q02OF','Q02OG','Q02OH','Q02OJ','Q02PH','Q02PJ','Q02PK','Q02PL']]];
 let huOpen=false;
 function renderHu(){const hu=(D.meta&&D.meta.hu8)||[];if(!hu.length)return '';const off=new Set(S.huOff);const on=hu.filter(h=>!off.has(h[0])).length;
@@ -784,7 +794,7 @@ function renderHow(){
  const hu=(D.meta.hu8||[]).map(h=>esc(h[1])).join(', ');
  const ex=`<span class="mono">`, xe=`</span>`;
  return `<div class="notes"><h2>How the depth is worked out</h2>
- <p>This map covers ${(D.meta.hu8||[]).length} watersheds, all of New York State: Lake Erie and the Niagara, the Allegheny, Genesee and Southern Tier, the Finger Lakes, the east shore of Lake Ontario, the Black River, the Adirondacks and the St. Lawrence rivers, Lake Champlain, the Mohawk and the Hudson, the Catskills and the Delaware, New York City and Long Island. Watersheds that cross into a neighbouring state or Canada are cut off about 3 km past the New York line, apart from the older Lake Champlain and Hoosic ones, which are whole. Vermont, New Hampshire and Maine are built the same way as New York: the Connecticut, Merrimack, Saco, Androscoggin, Kennebec, Penobscot, St. John, Allagash and Aroostook, the Maine coast, and the Vermont side of Lake Champlain (Otter Creek, Winooski, Lamoille) and Lake Memphremagog. Massachusetts, Connecticut and Rhode Island are built the same way too: the Charles, Blackstone, Taunton, Concord and Nashua, the lower Connecticut, Farmington and Westfield, the Thames, Quinnipiac and the Connecticut coast, Narragansett Bay and Cape Cod. Their launches come from MassWildlife's boating access sites and Connecticut DEEP's boat and cartop launch lists. Rhode Island's launches are not on the map yet. The lower Kennebec, Penobscot and the other rivers below the head of tide are shown as always deep, because the tide, not the river, sets their depth. Their launches come from Vermont Fish &amp; Wildlife's fishing access areas, New Hampshire's list of access sites to public waters (GRANIT) and Maine's boat launch list, sorted into boat ramps and carry-in launches like New York's.${D.meta.qc?' Southern Quebec is on the map too, from the Ottawa River and Montreal east past Quebec City to the Chaudière, and from the Vermont and New York line north to the Laurentians. Quebec is built a different way, explained in part 9.':''} You can switch watersheds off under Watersheds on the Now tab. The full list: ${hu}. Big rivers and lakes show at any zoom. Creeks and small ponds load for the part of the map you're looking at once you zoom in, which keeps the page quick on a phone. It does not measure any river. It estimates how deep each river is at its shallow spots from four things: how big the river is, how steep it is, how much water is flowing, and what the nearest USGS gauge says right now. It has not yet learned from anyone's trips.</p>
+ <p>This map covers ${(D.meta.hu8||[]).length} watersheds, all of New York State: Lake Erie and the Niagara, the Allegheny, Genesee and Southern Tier, the Finger Lakes, the east shore of Lake Ontario, the Black River, the Adirondacks and the St. Lawrence rivers, Lake Champlain, the Mohawk and the Hudson, the Catskills and the Delaware, New York City and Long Island. Watersheds that cross into a neighbouring state or Canada are cut off about 3 km past the New York line, apart from the older Lake Champlain and Hoosic ones, which are whole. Vermont, New Hampshire and Maine are built the same way as New York: the Connecticut, Merrimack, Saco, Androscoggin, Kennebec, Penobscot, St. John, Allagash and Aroostook, the Maine coast, and the Vermont side of Lake Champlain (Otter Creek, Winooski, Lamoille) and Lake Memphremagog. Massachusetts, Connecticut and Rhode Island are built the same way too: the Charles, Blackstone, Taunton, Concord and Nashua, the lower Connecticut, Farmington and Westfield, the Thames, Quinnipiac and the Connecticut coast, Narragansett Bay and Cape Cod. Their launches come from MassWildlife's boating access sites and Connecticut DEEP's boat and cartop launch lists. Rhode Island's launches are not on the map yet. The lower Kennebec, Penobscot and the other rivers below the head of tide are shown as always deep, because the tide, not the river, sets their depth. Their launches come from Vermont Fish &amp; Wildlife's fishing access areas, New Hampshire's list of access sites to public waters (GRANIT) and Maine's boat launch list, sorted into boat ramps and carry-in launches like New York's.${D.meta.qc?' Southern Quebec is on the map too, from the Ottawa River and Montreal east past Quebec City to the Chaudière, and from the Vermont and New York line north to the Laurentians, and so is the Ottawa area: eastern Ontario and the Outaouais from Pembroke and the Petawawa down the Ottawa River, with the Madawaska, Mississippi, Rideau, Coulonge, Gatineau and Lièvre. Quebec and the Ottawa area are built a different way, explained in part 9.':''} You can switch watersheds off under Watersheds on the Now tab. The full list: ${hu}. Big rivers and lakes show at any zoom. Creeks and small ponds load for the part of the map you're looking at once you zoom in, which keeps the page quick on a phone. It does not measure any river. It estimates how deep each river is at its shallow spots from four things: how big the river is, how steep it is, how much water is flowing, and what the nearest USGS gauge says right now. It has not yet learned from anyone's trips.</p>
 
  <h3>1. Which water is on the map</h3>
  <p>The rivers come from the USGS high-resolution river network (NHDPlus HR, the 1:24,000 map of every stream). I keep every stream that drains at least 8 km² (about 3 square miles), plus canals. Each river is cut into pieces about 250 m long (about 800 ft), and every piece gets its own depth. Lakes and ponds are drawn but not scored yet. Dams and waterfalls come from the same USGS data. Each one on a mapped river gets a short red and white stretch of line, about 300 m (1,000 ft), for the carry around it. Zoomed out it is drawn longer so you can still see it. Dams on canals with locks get no red stretch, since you can lock through. Known portage trails are not on the map yet.</p>
@@ -843,13 +853,13 @@ function renderHow(){
 
  <h3>8. How good is it?</h3>
  ${v?`<p>At the ${v.n} gauges that match a river on the map, the model's flow (before gauge correction) was on the middle gauge ${v.med.toFixed(2)} times what the gauge read when this data was built, and ${Math.round(v.w2*100)}% of gauges were within a factor of 2. The worst misses are below lakes and reservoirs, where people control the outflow.</p>`:'<p>Checked against USGS gauges when the data was built.</p>'}
- ${D.meta.qc?(()=>{const q=D.meta.qc,l=q.loo||{};return `<h3>9. Quebec</h3>
- <p>Quebec uses Canadian data and works without a flow model, so it is built differently from New York.</p>
+ ${D.meta.qc?(()=>{const q=D.meta.qc,l=q.loo||{};return `<h3>9. Quebec and the Ottawa area</h3>
+ <p>Quebec and the Ottawa area (eastern Ontario and the Outaouais) use Canadian data and work without a flow model, so they are built differently from New York. The Rideau River above Hogs Back is part of the Rideau Canal and is shown as always deep, like the St. Lawrence and Ottawa rivers.</p>
  <ul>
  <li><b>Rivers:</b> Natural Resources Canada's National Hydro Network (NHN), drawn at 1:50,000, with the same 8 km² cut-off and 250 m pieces. In wide rivers only the main channel is kept, so side channels don't double up. Rapids and falls are NHN's own mapped ones, and a piece at mapped rapids counts as a riffle.</li>
  <li><b>Slope and drainage area:</b> from Canada's 30 m elevation model (MRDEM), smoothed the same way. The drainage area is worked out from the same model, with the part of a river that lies in Vermont, New Hampshire or New York added from the USGS data, and nudged to match the area Environment Canada publishes for each of its gauges.</li>
  <li><b>Flow:</b> Canada has no flow model like NOAA's, so each river borrows the day-to-day pattern of real gauges. ${q.gauges} Environment Canada and Quebec (CEHQ) gauges have daily records for ${esc(q.years)}. A river with a gauge on it uses that gauge, scaled by drainage area. A river without one uses a blend of the three most similar gauges nearby, weighted toward ones of a similar size and closer by. The depth formula and the monthly odds then work exactly as in parts 4 and 7.</li>
- <li><b>Now:</b> ${q.live} of those gauges report live. Today's flow on every Quebec river is its average flow times how high those gauges are running against their own averages, refreshed once a day. Quebec has no flow forecast, so its rivers go grey after today on the time slider.</li>
+ <li><b>Now:</b> ${q.live} of those gauges report live. Today's flow on every Quebec river is its average flow times how high those gauges are running against their own averages, refreshed once a day. Canada has no flow forecast, so these rivers go grey after today on the time slider.</li>
  <li><b>How good is it?</b> I left each of ${l.n} gauges out in turn and predicted it from the others. The average flow came out within 25% at ${Math.round((l.meanW25||0)*100)}% of them, summer days were within a factor of 2 at ${Math.round((l.summerW2||0)*100)}%, and the monthly odds were off by ${l.odds} percentage points on the middle gauge (${l.odds90} at the worst tenth).</li>
  <li><b>Weaker than New York:</b> the elevation model is 30 m instead of lidar, so it finds fewer riffles; flows below dams and big lakes are set by people; and small creeks far from any gauge lean on gauges some distance away.</li>
  </ul>`})():''}
@@ -871,7 +881,7 @@ function renderHow(){
  <li><b>Gauge thresholds:</b> "too shallow at 300 cfs on the Lisle gauge, great at 600" turns into a simple rule for that stretch that anyone can check against the live gauge.</li>
  <li><b>Seasons:</b> reports separate "always too shallow" from "fine in spring, weedy or dry by August".</li>
  <li><b>Where to scout next:</b> stretches the map rates as probably good that nobody has reported on yet, so a trip there teaches the map the most.</li>
- <li><b>Better inputs:</b> riffles found straight from the lidar point clouds, the national dam list, and portages and canoe routes from OpenStreetMap.</li>
+ <li><b>Better inputs:</b> riffles found straight from the lidar point clouds, the national dam list, and OpenStreetMap's canoe routes and put-ins. Portage trails from OpenStreetMap are already drawn on the map (red and white lines off the river); they are only as complete as the volunteers who mapped them.</li>
  </ul>
  <p class="mute">River data built ${esc(D.meta.built)}. Flows updated ${esc(D.meta.nowBuilt||D.meta.times[0])}.</p></div>`;
 }
@@ -945,7 +955,7 @@ function openStretch(k,piece){
  <div class="big" style="color:${PAL[cls[piece]][0]}">${p.canal?'Deep':fmtIn(d)}</div>
  <div class="mute">${p.canal?'Treated as always deep enough.':'Estimated depth at the shallow spots · flow about '+fmtQ(p.qnow*(S.gauge&&g&&gfac[p.gauge]?gfac[p.gauge]:1))+' · river slope about '+p.seff.toFixed(1)+' m/km'}${hiAt(piece,steps[step])?' · <b style="color:var(--high)">above bankfull</b>':''}</div>
  ${W.d&&windText(p.lo,p.la)?`<div class="mute">Wind ${step===0?'now':'then'}: ${windText(p.lo,p.la)}</div>`:''}
- ${p.canal?'':`<h3>Next 10 days</h3>${isQ(p)?'<div class="mute">Quebec has no river flow forecast, so only today\'s estimate is shown here.</div>':sparkSvg(piece)}
+ ${p.canal?'':`<h3>Next 10 days</h3>${isQ(p)?'<div class="mute">Canada has no river flow forecast, so only today\'s estimate is shown here.</div>':sparkSvg(piece)}
  <h3>Share of days deep enough, by month (${esc(D.meta.years)})</h3>
  <div class="months">${p.p6.map((v,mn)=>`<div title="${MONL[mn]}: ${v}% of days at 6 in+, ${p.p12[mn]}% at 1 ft+"><i style="height:${v}%;background:var(--scrape)"></i><i class="b" style="height:${p.p12[mn]}%;background:var(--deep);opacity:1"></i></div>`).join('')}</div>
  <div class="mlab">${MON.map(x=>`<span>${x}</span>`).join('')}</div>
@@ -1183,7 +1193,7 @@ if(phone())setSheet(118);addEventListener('resize',()=>{topH();if(phone()&&!shee
  $('#grab').onclick=()=>{if(phone())setSheet(sheetH<innerHeight*0.4?innerHeight*0.55:118)}}
 
 // ---------- time slider
-$('#t').oninput=e=>{step=+e.target.value;if(step>0&&qSt===2&&!toldQ){toldQ=1;toast('Quebec has no river flow forecast, so its rivers show grey after today')}applyStep();redraw();if(W.d){W.ti=windTi();windField.redraw()}if(detail&&detail.k!=null)openStretch(detail.k,detail.piece);else if(detail&&detail.lake)openLake(detail.lake);else render()};
+$('#t').oninput=e=>{step=+e.target.value;if(step>0&&qSt===2&&!toldQ){toldQ=1;toast('Canada has no river flow forecast, so Quebec and Ottawa-area rivers show grey after today')}applyStep();redraw();if(W.d){W.ti=windTi();windField.redraw()}if(detail&&detail.k!=null)openStretch(detail.k,detail.piece);else if(detail&&detail.lake)openLake(detail.lake);else render()};
 
 // ---------- loading by view: big rivers always, creeks and small lakes per 0.5-degree cell once zoomed in
 function hint(){const el=$('#zhint');if(!el||!N)return;const z=map.getZoom();
