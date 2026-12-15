@@ -185,7 +185,7 @@ const wx=lo=>(lo+180)/360*256;
 const wy=la=>{const s=Math.sin(la*Math.PI/180);return (0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*256};
 
 // ---------- settings
-const S=Object.assign({minD:15,goodD:60,gauge:true,showRoads:true,showLaunch:true,showPins:true,showGauges:true,small:true,blend:true,base:'relief',nysYear:'Latest',riverOp:1,wind:false},store.get('settings',{}));
+const S=Object.assign({minD:15,goodD:60,gauge:true,showRoads:true,showLaunch:true,showPins:true,showGauges:true,small:true,blend:true,base:'relief',nysYear:'Latest',riverOp:1,reliefB:1.8,wind:false},store.get('settings',{}));
 const saveS=()=>store.set('settings',S);
 
 // ---------- data loading with progress
@@ -254,6 +254,7 @@ function setBase(k,first){if(!BASES[k])k='relief';
   if(!first&&(k==='topo'||k==='osm')&&S.showRoads){S.showRoads=false;saveS()}}
  redraw&&redraw()}
 function setRiverOp(){map.getPane('water').style.opacity=S.riverOp}
+function setReliefB(){map.getPane('relief').style.filter=S.reliefB>1.01?`brightness(${S.reliefB})`:''}
 
 // ---------- wind, Windy style: colour field for speed and moving streaks, from Open-Meteo
 const WIND_GRID={lat0:41.5,lon0:-78.7,step:0.25,nx:28,ny:18}; // must match pipeline/wind.py
@@ -579,6 +580,7 @@ function renderNow(){
  <label class="ck"><input type="checkbox" id="cwind" ${S.wind?'checked':''}>Wind, like Windy (colour is speed, streaks show direction)</label>
  ${S.wind&&W.d?`<div class="mute">Wind for the time on the slider, from Open-Meteo${W.live?' (live)':', updated '+esc(W.d.built)}. Click a river for the wind there.</div>`:''}
  <div class="form"><label>River colour strength<input type="range" id="rop" min="0.15" max="1" step="0.05" value="${S.riverOp}"></label></div>
+ ${S.base==='relief'?`<div class="form"><label>Relief brightness<input type="range" id="rlb" min="1" max="3" step="0.1" value="${S.reliefB}"></label></div>`:''}
  <h3>Your boat</h3>
  <div class="form">
   <label>Too shallow below (inches)<input type="number" id="smin" min="2" max="24" step="1" value="${Math.round(S.minD/2.54)}"></label>
@@ -902,6 +904,7 @@ function bind(){
  on('nysyear','onchange',e=>{S.nysYear=e.target.value;saveS();setBase('nys');render()});
  on('cwind','onchange',e=>{setWind(e.target.checked);render()});
  on('rop','oninput',e=>{S.riverOp=+e.target.value;saveS();setRiverOp()});
+ on('rlb','oninput',e=>{S.reliefB=+e.target.value;saveS();setReliefB()});
  on('bphotos','onclick',()=>detail&&fetchPhotos(detail.piece));
  body.querySelectorAll('[data-photo]').forEach(b=>b.onclick=()=>{const p=P[detail.piece];S.nysYear=b.dataset.photo;saveS();setBase('nys');map.setView([p.la,p.lo],Math.max(map.getZoom(),16));toast('Showing the '+b.dataset.photo+' photos')});
  on('sinview','onchange',e=>{strInView=e.target.checked;store.set('strInView',strInView);render()});
@@ -1099,7 +1102,7 @@ async function main(){
  steps=meta.times.map((t,i)=>i);
  $('#t').max=steps.length-1;
  applyStep();buildStretches();buildIndex();
- can.addTo(map);setBase(S.base,true);setRiverOp();if(S.wind)setWind(true);addMarkers();syncLayers();
+ can.addTo(map);setBase(S.base,true);setRiverOp();setReliefB();if(S.wind)setWind(true);addMarkers();syncLayers();
  const sv=store.get('view',null);
  if(sv&&sv[0]>meta.bounds[1]-1&&sv[0]<meta.bounds[3]+1&&sv[1]>meta.bounds[0]-1&&sv[1]<meta.bounds[2]+1)map.setView([sv[0],sv[1]],sv[2]);
  else map.fitBounds([[meta.bounds[1],meta.bounds[0]],[meta.bounds[3],meta.bounds[2]]],{paddingTopLeft:phone()?[10,140]:[410,20],paddingBottomRight:phone()?[10,130]:[20,20]});
