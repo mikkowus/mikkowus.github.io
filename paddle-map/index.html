@@ -185,7 +185,9 @@ const wx=lo=>(lo+180)/360*256;
 const wy=la=>{const s=Math.sin(la*Math.PI/180);return (0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*256};
 
 // ---------- settings
-const S=Object.assign({minD:15,goodD:60,gauge:true,showRoads:true,showLaunch:true,showPins:true,showGauges:true,small:true,blend:true,base:'relief',nysYear:'Latest',riverOp:1,reliefB:1.8,wind:false},store.get('settings',{}));
+const S=Object.assign({minD:15,okD:30,goodD:60,gauge:true,showRoads:true,showLaunch:true,showPins:true,showGauges:true,small:true,blend:true,base:'relief',nysYear:'Latest',riverOp:1,reliefB:1.8,wind:false},store.get('settings',{}));
+if(!(S.okD>S.minD&&S.okD<S.goodD))S.okD=Math.min(Math.max(30,S.minD+5),S.goodD-5);
+const fmtD=cm=>{const n=Math.round(cm/2.54);return n%12===0?(n/12)+' ft':n+' in'};
 const saveS=()=>store.set('settings',S);
 
 // ---------- data loading with progress
@@ -459,7 +461,7 @@ function applyStep(){
   if(p.canal){depth[i]=999;cls[i]=5;continue}
   const d=dAt(i,t);
   if(!isFinite(d)){depth[i]=NaN;cls[i]=4;continue}
-  depth[i]=d;cls[i]=d<S.minD?0:d<30?1:d<S.goodD?2:3}
+  depth[i]=d;cls[i]=d<S.minD?0:d<S.okD?1:d<S.goodD?2:3}
  // stretch blending: share of too-shallow length within ±2.5 km along the same river path
  for(const ids of D.lpIdx){let a=0,b=0,bad=0,tot=0;
   for(let j=0;j<ids.length;j++){const pj=P[ids[j]].pos;
@@ -556,17 +558,17 @@ function renderNow(){
  return `<h2>${t.g>t.b?'Plenty of water in view':'Most small streams in view are too shallow'}</h2>
  <div class="mute">Estimated depth at the shallow spots (riffles), for your boat. Click any river for its stretch.</div>
  <div class="stats">
-  <div style="--c:var(--deep)"><b>${km(t.g)} km</b><span>1 ft or more</span></div>
-  <div style="--c:var(--scrape)"><b>${km(t.s)} km</b><span>${Math.round(S.minD/2.54)} in to 1 ft, scrapy</span></div>
-  <div style="--c:var(--shal)"><b>${km(t.b)} km</b><span>under ${Math.round(S.minD/2.54)} in</span></div>
+  <div style="--c:var(--deep)"><b>${km(t.g)} km</b><span>${fmtD(S.okD)} or more</span></div>
+  <div style="--c:var(--scrape)"><b>${km(t.s)} km</b><span>${fmtD(S.minD)} to ${fmtD(S.okD)}, scrapy</span></div>
+  <div style="--c:var(--shal)"><b>${km(t.b)} km</b><span>under ${fmtD(S.minD)}</span></div>
   <div style="--c:var(--high)"><b>${km(t.h)} km</b><span>above bankfull, pushy</span></div>
  </div>
  <h3>Colours</h3>
  <div class="key">
-  <div><span class="sw" style="background:var(--deep)"></span>${Math.round(S.goodD/2.54)} in or more at the shallow spots</div>
-  <div><span class="sw" style="background:var(--ok)"></span>1 ft to ${Math.round(S.goodD/2.54)} in</div>
-  <div><span class="sw" style="background:var(--scrape)"></span>${Math.round(S.minD/2.54)} in to 1 ft, you'll scrape</div>
-  <div><span class="sw" style="background:var(--shal)"></span>under ${Math.round(S.minD/2.54)} in, walk it</div>
+  <div><span class="sw" style="background:var(--deep)"></span>${fmtD(S.goodD)} or more at the shallow spots</div>
+  <div><span class="sw" style="background:var(--ok)"></span>${fmtD(S.okD)} to ${fmtD(S.goodD)}</div>
+  <div><span class="sw" style="background:var(--scrape)"></span>${fmtD(S.minD)} to ${fmtD(S.okD)}, you'll scrape</div>
+  <div><span class="sw" style="background:var(--shal)"></span>under ${fmtD(S.minD)}, walk it</div>
   <div><span class="sw" style="background:linear-gradient(90deg,var(--deep),#b0358f)"></span>purple tint: lots of shallow spots nearby</div>
   <div><span class="sw" style="background:var(--deep);box-shadow:0 0 0 3px var(--high)"></span>blue glow: above bankfull flow</div>
   <div><span class="sw" style="background:var(--canal)"></span>canal or lake-fed channel, always deep</div>
@@ -582,10 +584,13 @@ function renderNow(){
  <div class="form"><label>River colour strength<input type="range" id="rop" min="0.15" max="1" step="0.05" value="${S.riverOp}"></label></div>
  ${S.base==='relief'?`<div class="form"><label>Relief brightness<input type="range" id="rlb" min="1" max="3" step="0.1" value="${S.reliefB}"></label></div>`:''}
  <h3>Your boat</h3>
+ <div class="mute">These depths set the river colours. Depth is at the shallow spots.</div>
  <div class="form">
-  <label>Too shallow below (inches)<input type="number" id="smin" min="2" max="24" step="1" value="${Math.round(S.minD/2.54)}"></label>
-  <label>Nice from (inches)<input type="number" id="sgood" min="8" max="60" step="1" value="${Math.round(S.goodD/2.54)}"></label>
+  <label><span><span class="sw" style="background:var(--shal);display:inline-block;width:18px;vertical-align:middle;margin-right:6px"></span>Red below (inches)</span><input type="number" id="smin" min="2" max="24" step="1" value="${Math.round(S.minD/2.54)}"></label>
+  <label><span><span class="sw" style="background:var(--scrape);display:inline-block;width:18px;vertical-align:middle;margin-right:6px"></span>Orange up to (inches)</span><input type="number" id="sok" min="4" max="48" step="1" value="${Math.round(S.okD/2.54)}"></label>
+  <label><span><span class="sw" style="background:var(--ok);display:inline-block;width:18px;vertical-align:middle;margin-right:6px"></span>Yellow up to, green from (inches)</span><input type="number" id="sgood" min="8" max="60" step="1" value="${Math.round(S.goodD/2.54)}"></label>
  </div>
+ ${(Math.round(S.minD/2.54)!==6||Math.round(S.okD/2.54)!==12||Math.round(S.goodD/2.54)!==24)?'<button class="btn" id="sreset">Back to 6 in, 1 ft, 2 ft</button>':''}
  <h3>Show</h3>
  <label class="ck"><input type="checkbox" id="cgauge" ${S.gauge?'checked':''}>Correct the model with today's gauge readings</label>
  <label class="ck"><input type="checkbox" id="cblend" ${S.blend?'checked':''}>Purple tint where shallow spots cluster</label>
@@ -691,8 +696,8 @@ function renderHow(){
  <h3>6. Colours</h3>
  <ul>
  <li><b>Red:</b> under your minimum (${Math.round(S.minD/2.54)} in now), you'll be walking.</li>
- <li><b>Orange:</b> minimum to 1 ft, you'll scrape.</li>
- <li><b>Yellow:</b> 1 ft to your good depth (${Math.round(S.goodD/2.54)} in now).</li>
+ <li><b>Orange:</b> your minimum to ${fmtD(S.okD)} now, you'll scrape.</li>
+ <li><b>Yellow:</b> ${fmtD(S.okD)} to your good depth (${fmtD(S.goodD)} now).</li>
  <li><b>Green:</b> good depth or more at the shallow spots.</li>
  </ul>
  <p>The purple-red blend shows how often the shallows come. For each piece I look 2.5 km upstream and 2.5 km downstream on the same river and count what share of that 5 km is red. Up to 15% red, the colour stays as it is: an occasional shoal you can step over. From 15% to 60% red, the colour shifts step by step toward purple-red, and at 60% or more it is fully purple-red: shallows every few minutes. This is your rule of "a few shoals are fine, constant scraping is terrible" turned into a number.</p>
@@ -898,8 +903,13 @@ function bind(){
  const ck=(id,key,after)=>on(id,'onchange',e=>{S[key]=e.target.checked;saveS();after&&after()});
  ck('cgauge','gauge',()=>{applyStep();redraw();render()});ck('cblend','blend',()=>{applyStep();redraw()});ck('csmall','small',redraw);ck('croads','showRoads',()=>{redraw();loadMinor()});
  ck('claunch','showLaunch',syncLayers);ck('cpins','showPins',syncLayers);ck('cgauges','showGauges',syncLayers);
- const num=(id,key)=>on(id,'onchange',e=>{const v=parseFloat(e.target.value);if(!isFinite(v))return;S[key]=Math.round(v*2.54);if(S.goodD<=S.minD+5)S.goodD=S.minD+15;saveS();applyStep();redraw();render()});
- num('smin','minD');num('sgood','goodD');
+ const num=(id,key)=>on(id,'onchange',e=>{const v=parseFloat(e.target.value);if(!isFinite(v))return;S[key]=Math.round(v*2.54);
+  if(key==='minD'){if(S.okD<=S.minD+2)S.okD=S.minD+5;if(S.goodD<=S.okD+2)S.goodD=S.okD+5}
+  else if(key==='okD'){if(S.okD<=S.minD+2)S.minD=Math.max(2,S.okD-5);if(S.goodD<=S.okD+2)S.goodD=S.okD+5}
+  else{if(S.goodD<=S.okD+2)S.okD=S.goodD-5;if(S.okD<=S.minD+2)S.minD=Math.max(2,S.okD-5)}
+  saveS();applyStep();redraw();render()});
+ num('smin','minD');num('sok','okD');num('sgood','goodD');
+ on('sreset','onclick',()=>{S.minD=15;S.okD=30;S.goodD=60;saveS();applyStep();redraw();render()});
  body.querySelectorAll('[data-base]').forEach(b=>b.onclick=()=>{setBase(b.dataset.base);render()});
  on('nysyear','onchange',e=>{S.nysYear=e.target.value;saveS();setBase('nys');render()});
  on('cwind','onchange',e=>{setWind(e.target.checked);render()});
