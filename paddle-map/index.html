@@ -404,11 +404,20 @@ function setWind(on){S.wind=on;saveS();
 // ---------- canvas layer (lakes, roads, rivers, labels)
 const Can=L.Layer.extend({
  onAdd(m){this._c=L.DomUtil.create('canvas','');this._c.style.position='absolute';m.getPane('water').appendChild(this._c);
-  m.on('moveend zoomend resize viewreset',this.reset,this);m.on('zoomstart',()=>{this._c.style.opacity=0},this);this.reset()},
- reset(){const m=map,s=m.getSize(),r=window.devicePixelRatio||1,c=this._c;c.width=s.x*r;c.height=s.y*r;c.style.width=s.x+'px';c.style.height=s.y+'px';
-  L.DomUtil.setPosition(c,m.containerPointToLayerPoint([0,0]));c.style.opacity=1;draw(c.getContext('2d'),r)}
+  m.on('moveend',this.moved,this);m.on('zoomend resize viewreset',this.reset,this);m.on('zoomstart',()=>{this._c.style.opacity=0},this);this.reset()},
+ // the canvas is drawn bigger than the screen (a margin on every side), so panning shows rivers that are already drawn;
+ // after a pan that stays inside the drawn area nothing is redrawn at all
+ moved(){const m=map,s=m.getSize(),z=m.getZoom(),tl=m.project(m.containerPointToLatLng([0,0]),z),d=this._d;
+  if(d&&d.z===z&&d.w===s.x&&d.h===s.y&&tl.x>=d.x0&&tl.y>=d.y0&&tl.x+s.x<=d.x0+d.W&&tl.y+s.y<=d.y0+d.H)return;this.reset()},
+ reset(){const m=map,s=m.getSize();let r=Math.min(window.devicePixelRatio||1,2);const c=this._c,px=Math.round(s.x*PADF),py=Math.round(s.y*PADF),W=s.x+2*px,H=s.y+2*py;
+  if(W*H*r*r>12e6)r=Math.max(1,Math.sqrt(12e6/(W*H)));  // stay under phone browsers' canvas size limit
+  c.width=Math.round(W*r);c.height=Math.round(H*r);c.style.width=W+'px';c.style.height=H+'px';
+  L.DomUtil.setPosition(c,m.containerPointToLayerPoint([-px,-py]));c.style.opacity=1;
+  const z=m.getZoom(),tl=m.project(m.containerPointToLatLng([0,0]),z);this._d={z,w:s.x,h:s.y,x0:tl.x-px,y0:tl.y-py,W,H};
+  DPAD=[px,py];draw(c.getContext('2d'),r)}
 });
 const can=new Can();
+const PADF=0.35;let DPAD=[0,0];
 
 function view(){const z=map.getZoom(),sc=Math.pow(2,z),tl=map.project(map.containerPointToLatLng([0,0]),z),s=map.getSize();
  return {z,sc,ox:tl.x,oy:tl.y,x0:tl.x/sc,y0:tl.y/sc,x1:(tl.x+s.x)/sc,y1:(tl.y+s.y)/sc}}
@@ -428,13 +437,24 @@ for(let c=0;c<6;c++){PAL[c]=[];for(let b=0;b<5;b++){const a=c===4||c===5?0:b/4*(
 
 function draw(ctx,r){
  if(!N)return;const v=view(),z=v.z;ctx.setTransform(r,0,0,r,0,0);ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
+ // the canvas reaches DPAD pixels past each edge of the screen
+ v.ox-=DPAD[0];v.oy-=DPAD[1];v.x0-=DPAD[0]/v.sc;v.y0-=DPAD[1]/v.sc;v.x1+=DPAD[0]/v.sc;v.y1+=DPAD[1]/v.sc;
  const X=x=>x*v.sc-v.ox,Y=y=>y*v.sc-v.oy, pad=8/v.sc;
+ // zoomed out, points closer than about a pixel to the last one drawn are skipped (a 250 m piece is 1 or 2 pixels at zoom 8)
+ const SK=z<11?(z<TILE_Z?1.4:0.9):0;
+ // a piece that starts where the last one ended carries on the same line (no new start point); lineTo right after
+ // beginPath acts as a start point, so this is safe across paths
+ let penX=NaN,penY=NaN;
+ const line=(a,o,e)=>{let lx=X(a[o]),ly=Y(a[o+1]);if(!SK){ctx.moveTo(lx,ly);for(let j=o+2;j<e;j+=2)ctx.lineTo(X(a[j]),Y(a[j+1]));return}
+  const cont=Math.abs(lx-penX)<SK&&Math.abs(ly-penY)<SK;if(cont){lx=penX;ly=penY}else ctx.moveTo(lx,ly);
+  for(let j=o+2;j<e;j+=2){const x=X(a[j]),y=Y(a[j+1]);if(Math.abs(x-lx)<SK&&Math.abs(y-ly)<SK&&(j<e-2||cont))continue;ctx.lineTo(x,y);lx=x;ly=y}
+  penX=lx;penY=ly};
  const inView=(a,b,c,d)=>!(c<v.x0-pad||a>v.x1+pad||d<v.y0-pad||b>v.y1+pad);
  // lakes
  ctx.fillStyle=S.base==='relief'?'rgba(56,150,190,.42)':'rgba(56,150,190,.12)';ctx.strokeStyle='rgba(120,210,240,.55)';ctx.lineWidth=z<10?0.6:1;
  ctx.beginPath();
  for(const k of lakes){if(offH(k.h)||!inView(k.bb[0],k.bb[1],k.bb[2],k.bb[3]))continue;if(z<9&&k.area<0.3)continue;
-  for(const ring of k.r){for(let i=0;i<ring.length;i+=2){const x=X(ring[i]),y=Y(ring[i+1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.closePath()}}
+  for(const ring of k.r){penX=NaN;line(ring,0,ring.length);ctx.closePath()}}
  ctx.fill('evenodd');ctx.stroke();
  // roads
  if(S.showRoads){
@@ -442,17 +462,17 @@ function draw(ctx,r){
   for(const [l,col,w] of lv){const set=l<2?roads.major:l===2?roads.tertiary:roads.minor;if(!set)continue;
    if(l===2&&z<10)continue;if(l===3&&z<12.5)continue;
    ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();
-   for(const rd of set){if(rd.lv!==l||!inView(rd.bb[0],rd.bb[1],rd.bb[2],rd.bb[3]))continue;const a=rd.c;for(let i=0;i<a.length;i+=2){const x=X(a[i]),y=Y(a[i+1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}}
+   for(const rd of set){if(rd.lv!==l||!inView(rd.bb[0],rd.bb[1],rd.bb[2],rd.bb[3]))continue;line(rd.c,0,rd.c.length)}
    ctx.stroke()}
  }
  // area outline
- if(D.area){ctx.setLineDash([6,5]);ctx.strokeStyle='rgba(0,245,212,.45)';ctx.lineWidth=1.4;ctx.beginPath();for(const ring of D.area){for(let i=0;i<ring.length;i+=2){const x=X(ring[i]),y=Y(ring[i+1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}}ctx.stroke();ctx.setLineDash([])}
+ if(D.area){ctx.setLineDash([6,5]);ctx.strokeStyle='rgba(0,245,212,.45)';ctx.lineWidth=1.4;ctx.beginPath();for(const ring of D.area)line(ring,0,ring.length);ctx.stroke();ctx.setLineDash([])}
  // rivers: choose visible
  const minDA=z<TILE_Z?150:z<9.75?40:z<10.5?15:0;
  const vis=[];for(let i=0;i<N;i++){if(P[i].da<minDA||(!S.small&&P[i].da<25)||offH(P[i].h))continue;if(inView(BB[i*4],BB[i*4+1],BB[i*4+2],BB[i*4+3]))vis.push(i)}
  const wz=z<9?0.55:z<10?0.75:z<11?1:z<12.5?1.3:z<15.5?1.7:z<17?1.2:0.8; // thinner when zoomed right in, so the photo shows
  const wid=i=>clamp(0.7+Math.log10(P[i].da)*0.85,0.8,4.2)*wz;
- const path=(i)=>{const o=OFF[i],e=OFF[i+1];for(let j=o;j<e;j+=2){const x=X(XY[j]),y=Y(XY[j+1]);j===o?ctx.moveTo(x,y):ctx.lineTo(x,y)}};
+ const path=(i)=>line(XY,OFF[i],OFF[i+1]);
  ctx.lineCap='round';ctx.lineJoin='round';
  // dark casing for contrast
  ctx.strokeStyle='rgba(5,10,8,.75)';
@@ -1126,7 +1146,7 @@ $('#t').oninput=e=>{step=+e.target.value;if(step>0&&qSt===2&&!toldQ){toldQ=1;toa
 function hint(){const el=$('#zhint');if(!el||!N)return;const z=map.getZoom();
  const any=Object.keys(CELLS).length&&wantCells(true).length;
  const t=tileBusy?'Loading creeks and small lakes…':z<TILE_Z&&any?'Zoom in to see creeks and small lakes':'';el.textContent=t;el.style.display=t?'block':'none'}
-function wantCells(all){const b=map.getBounds().pad(0.15),out=[];
+function wantCells(all){const b=map.getBounds().pad(0.4),out=[];
  for(let cx=Math.floor(b.getWest()/TS);cx<=Math.floor(b.getEast()/TS);cx++)for(let cy=Math.floor(b.getSouth()/TS);cy<=Math.floor(b.getNorth()/TS);cy++){const k=cx+'_'+cy;if(CELLS[k]&&CELLS[k][0]+CELLS[k][1]>0&&!cellOff(k)&&(all||!cellSt.has(k)))out.push(k)}
  return out}
 // big Quebec rivers and lakes: one file, loaded the first time the view reaches Quebec (and a Quebec watershed is on)
