@@ -61,7 +61,7 @@ q = [[None if not np.isfinite(x) else float("%.3g" % x) for x in Q[:, j]] for j 
 # USGS gauges (instantaneous discharge, cfs -> cms)
 gauges = {}
 try:
-    sites = [g["site"] for g in json.load(open(f"{WEB}/data/gauges.json"))]
+    sites = [g["site"] for g in json.load(open(f"{WEB}/data/gauges.json")) if str(g["site"]).isdigit()]
     j = json.loads(get("https://waterservices.usgs.gov/nwis/iv/?format=json&parameterCd=00060&siteStatus=active&sites=" + ",".join(sites), 60))
     for ts in j["value"]["timeSeries"]:
         v = ts["values"][0]["value"]
@@ -69,6 +69,47 @@ try:
             gauges[ts["sourceInfo"]["siteCode"][0]["value"]] = [round(float(v[-1]["value"]) / 35.3147, 3), v[-1]["dateTime"]]
 except Exception as e:
     print("gauges skipped:", e)
+# Quebec: no flow forecast there. Each Quebec line's flow now = its long-term mean x the blended now/mean ratio of
+# its donor gauges (CEHQ readings from canada_readings.json, kept fresh by the site's 30-minute workflow; ECCC
+# real-time for the rest). Rows go after the New York rows, in qfi order; only the first time step is filled.
+QX = f"{ROOT}/pipeline/static/qc_xwalk.csv"
+if os.path.exists(QX):
+    try:
+        R = None
+        for cand in (f"{WEB}/../canada_readings.json", f"{ROOT}/canada_readings.json"):
+            if os.path.exists(cand): R = json.load(open(cand))["readings"]; break
+        if R is None: R = json.loads(get("https://raw.githubusercontent.com/mikkowus/mikkowus.github.io/main/canada_readings.json", 60))["readings"]
+        xr = sorted(csv.DictReader(open(QX)), key=lambda r: int(r["qfi"]))
+        keys_ = {d.split("|")[0] for r in xr for d in r["donors"].split(";") if d}
+        nowq = {}
+        for k in keys_:
+            if k.startswith("CEHQ:"):
+                v = R.get(k[5:])
+                if v and v.get("discharge_cms") is not None: nowq[k] = (float(v["discharge_cms"]), v["datetime_iso"])
+        def eccc(k):
+            u = f"https://api.weather.gc.ca/collections/hydrometric-realtime/items?f=json&STATION_NUMBER={k[5:]}&sortby=-DATETIME&limit=1&properties=DATETIME,DISCHARGE"
+            try: f = json.loads(get(u, 60))["features"]
+            except Exception: return k, None
+            if f and f[0]["properties"]["DISCHARGE"] is not None: return k, (float(f[0]["properties"]["DISCHARGE"]), f[0]["properties"]["DATETIME"])
+            return k, None
+        with cf.ThreadPoolExecutor(4) as ex:
+            for k, v in ex.map(eccc, [k for k in keys_ if k.startswith("ECCC:")]):
+                if v: nowq[k] = v
+        import math
+        for r in xr:
+            have = []
+            for d in r["donors"].split(";"):
+                if not d: continue
+                k, m, w = d.split("|")
+                if k in nowq and float(m) > 0: have.append((math.log(max(nowq[k][0], 1e-3) / float(m)), float(w)))
+            if have:
+                ws = sum(w for _, w in have); v = float(r["qmean"]) * math.exp(sum(a * w for a, w in have) / ws)
+                q.append([float("%.3g" % v)] + [None] * (len(times) - 1))
+            else: q.append([None] * len(times))
+        for k, v in nowq.items(): gauges[k] = [round(v[0], 3), v[1]]
+        print("quebec lines", len(xr), "with a reading", sum(1 for r in q[-len(xr):] if r[0] is not None), "| quebec gauges", len(nowq))
+    except Exception as e:
+        print("quebec skipped:", e)
 out = {"times": times, "built": now.strftime("%Y-%m-%d %H:%M UTC"), "source": [ana, f"medium_range t{mr[1]}z {mr[0]}"], "q": q, "gauges": gauges}
 json.dump(out, open(f"{WEB}/data/now.json", "w"), separators=(",", ":"))
 print("steps", len(times), times[0], "->", times[-1], "| flowlines", len(q), "valid", int(np.isfinite(Q[0]).sum()), "| gauges", len(gauges))

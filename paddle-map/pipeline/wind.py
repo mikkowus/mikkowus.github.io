@@ -6,7 +6,7 @@ import json, math, os, time, urllib.request, datetime as dt
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.environ.get("WEB_DIR", f"{ROOT}/web")
 # grid must match WIND_GRID in index.html
-LAT0, LON0, STEP, NY, NX = 40.5, -79.8, 0.25, 21, 33   # all of New York and Lake Champlain
+LAT0, LON0, STEP, NY, NX = 40.5, -79.8, 0.25, 31, 43   # all of New York, Lake Champlain and southern Quebec
 lats = [round(LAT0 + STEP * j, 2) for j in range(NY)]
 lons = [round(LON0 + STEP * i, 2) for i in range(NX)]
 pts = [(la, lo) for la in lats for lo in lons]   # row-major, south to north
