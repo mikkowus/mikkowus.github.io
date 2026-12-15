@@ -443,6 +443,21 @@ const lchRgb=(L,C,H)=>{const a=C*Math.cos(H),b=C*Math.sin(H),l=(L+0.3963377774*a
 const tint=(h,t)=>{const [L1,C1,H1]=okl(h),[L2,C2,H2]=okl(TINT),d=((H2-H1+3*Math.PI)%(2*Math.PI))-Math.PI;return `rgb(${lchRgb(L1+(L2-L1)*t,C1+(C2-C1)*t,H1+d*t).join(',')})`};
 for(let c=0;c<6;c++){PAL[c]=[];for(let b=0;b<5;b++){const a=c===4||c===5?0:b/4*(c===0?0.5:0.9);PAL[c][b]=a?tint(BASE[c],a):BASE[c]}}
 
+// the river line around a dam or falls, about 1.5 km each way, as [x,y,km along] in map units; o.c0 is where the obstacle sits
+let VISF=new Uint8Array(0);
+function obstPath(o){const ids=lpMap.get(o.lp);if(!ids)return null;const k=ids.indexOf(o.piece);if(k<0)return null;
+ let a=k,b=k;while(a>0&&k-a<7&&P[ids[a]].pos-P[ids[a-1]].pos<0.3)a--;while(b<ids.length-1&&b-k<7&&P[ids[b+1]].pos-P[ids[b]].pos<0.3)b++;
+ const kpu=156.54*Math.cos(o.la*Math.PI/180),gap=0.12/kpu,pts=i=>{const q=[];for(let j=OFF[i];j<OFF[i+1];j+=2)q.push([XY[j],XY[j+1]]);return q};
+ const d2=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);let line=pts(ids[a]);
+ for(let m=a+1;m<=b;m++){let q=pts(ids[m]);if(!q.length)continue;const e=line[line.length-1];
+  if(m===a+1&&Math.min(d2(line[0],q[0]),d2(line[0],q[q.length-1]))<Math.min(d2(e,q[0]),d2(e,q[q.length-1])))line.reverse();
+  const e2=line[line.length-1];if(d2(e2,q[q.length-1])<d2(e2,q[0]))q.reverse();
+  if(d2(e2,q[0])>gap){if(m<=k){line=q;continue}break}line.push(...q)}
+ if(line.length<2)return null;const out=new Float64Array(line.length*3);let c=0,best=1e9,c0=0;
+ for(let j=0;j<line.length;j++){if(j)c+=d2(line[j],line[j-1])*kpu;out[j*3]=line[j][0];out[j*3+1]=line[j][1];out[j*3+2]=c;
+  if(j){const [x1,y1]=line[j-1],[x2,y2]=line[j],dx=x2-x1,dy=y2-y1,L=dx*dx+dy*dy||1e-18,t=clamp(((o.x-x1)*dx+(o.y-y1)*dy)/L,0,1),d=Math.hypot(x1+dx*t-o.x,y1+dy*t-o.y);
+   if(d<best){best=d;c0=out[(j-1)*3+2]+t*(c-out[(j-1)*3+2])}}}
+ if(best*kpu>0.4)return null;o.c0=c0;return out}
 function draw(ctx,r){
  if(!N)return;const v=view(),z=v.z,farZ=z<RZ;ctx.setTransform(r,0,0,r,0,0);ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
  // the canvas reaches DPAD pixels past each edge of the screen
@@ -497,6 +512,18 @@ function draw(ctx,r){
  // colored lines bucketed by color + width
  const B=new Map();for(const i of vis){const k=colIdx[i]*100+Math.round(wid(i)*2);(B.get(k)||B.set(k,[]).get(k)).push(i)}
  for(const [k,ids] of B){const ci=Math.floor(k/100);ctx.strokeStyle=PAL[Math.floor(ci/5)][ci%5];ctx.lineWidth=(k%100)/2;ctx.beginPath();for(const i of ids)path(i);ctx.stroke()}
+ // dams and falls: a short red and white stretch on the river line, sized like a real carry around it (about 300 m)
+ // but never shorter than a few pixels, so the walking still shows when zoomed out; left off canals with locks
+ if(!farZ&&S.obstLines!==false){const vf=VISF.length<N?(VISF=new Uint8Array(N+1000)):VISF;vf.fill(0,0,N);for(const i of vis)vf[i]=1;
+  const segs=[];for(const o of obst){if((o.t!==343&&o.t!==487)||o.piece==null||!vf[o.piece]||P[o.piece].canal)continue;
+   const pl=o.pl||(o.pl=obstPath(o));if(!pl)continue;const kpu=156.54*Math.cos(o.la*Math.PI/180),pxk=v.sc/kpu;
+   const half=Math.min(1.5,Math.max(0.15,3.5/pxk));segs.push([o,pl,half,wid(o.piece)])}
+  if(segs.length){const sub=(pl,a,b)=>{ctx.beginPath();let on=false,px,py,pc;for(let j=0;j<pl.length;j+=3){const x=pl[j],y=pl[j+1],c=pl[j+2];
+    if(j&&c>a&&!on){const t=(a-pc)/(c-pc||1);ctx.moveTo(X(px+(x-px)*t),Y(py+(y-py)*t));on=true}
+    if(on){if(c>=b){const t=(b-pc)/(c-pc||1);ctx.lineTo(X(px+(x-px)*t),Y(py+(y-py)*t));break}ctx.lineTo(X(x),Y(y))}px=x;py=y;pc=c}};
+   for(const [lay,col,dash] of [[0,'#000',null],[1,'#d1001f',null],[2,'#fff',[2,3]]]){ctx.strokeStyle=col;ctx.setLineDash(dash||[]);ctx.lineCap=dash?'butt':'round';
+    for(const [o,pl,half,w] of segs){ctx.lineWidth=lay===0?w+3.6:lay===1?w+1.6:Math.max(1,w*0.45);sub(pl,Math.max(0,o.c0-half),o.c0+half);ctx.stroke()}}
+   ctx.setLineDash([]);ctx.lineCap='round'}}
  // tracks
  for(const t of tracks){if(!t.show)continue;ctx.strokeStyle='#ffffff';ctx.lineWidth=2.5;ctx.setLineDash([2,4]);ctx.beginPath();t.c.forEach((p,j)=>{const x=X(wx(p[1])),y=Y(wy(p[0]));j?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();ctx.setLineDash([])}
  // obstacles
@@ -554,7 +581,7 @@ function buildStretches(){
   s.da=P[s.ids[s.ids.length-1]].da});
  D.stretches=out;
  // obstacles onto stretches
- for(const o of obst){o.st=undefined;o.piece=undefined;const ids=o.lp>=0?lpMap.get(o.lp):null;if(!ids)continue;let best=-1,bd=0.4;
+ for(const o of obst){o.st=undefined;o.piece=undefined;o.pl=undefined;const ids=o.lp>=0?lpMap.get(o.lp):null;if(!ids)continue;let best=-1,bd=0.4;
   for(const i of ids){const d=Math.abs(P[i].pos-o.pos);if(d<bd){bd=d;best=i}}if(best>=0){o.piece=best;o.st=P[best].st}}
 }
 function stretchStats(s){
@@ -659,6 +686,7 @@ function renderNow(){
   <div><span class="sw" style="background:var(--deep);box-shadow:0 0 0 3px var(--high)"></span>blue glow: above bankfull flow</div>
   <div><span class="sw" style="background:var(--canal)"></span>canal or lake-fed channel, always deep</div>
   <div><svg width="30" height="12" aria-hidden="true"><rect x="9" y="3.5" width="12" height="5" fill="#fff" stroke="#000"/></svg>dam &nbsp;<svg width="16" height="12" aria-hidden="true"><path d="M2 2h12L8 11z" fill="#fff" stroke="#000"/></svg>waterfall &nbsp;<svg width="16" height="12" aria-hidden="true"><path d="M2 4q3-3.5 6 0t6 0M2 9q3-3.5 6 0t6 0" fill="none" stroke="#000" stroke-width="3.4" stroke-linecap="round"/><path d="M2 4q3-3.5 6 0t6 0M2 9q3-3.5 6 0t6 0" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>rapids (Quebec)</div>
+  <div><svg width="30" height="12" aria-hidden="true"><path d="M3 6h24" stroke="#000" stroke-width="6.4" stroke-linecap="round"/><path d="M3 6h24" stroke="#d1001f" stroke-width="4.4" stroke-linecap="round"/><path d="M3 6h24" stroke="#fff" stroke-width="1.3" stroke-dasharray="2 3"/></svg>carry around a dam or waterfall (drawn at least a few pixels long, so it shows zoomed out)</div>
   <div><svg width="30" height="14" aria-hidden="true"><circle cx="15" cy="7" r="5" fill="#00f5d4" stroke="#04201b" stroke-width="1.5"/></svg>public launch &nbsp;<svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="#ffffff" stroke="#1a1200" stroke-width="1.5"/></svg>your pin</div>
  </div>
  <h3>Map</h3>
@@ -759,7 +787,7 @@ function renderHow(){
  <p>This map covers ${(D.meta.hu8||[]).length} watersheds, all of New York State: Lake Erie and the Niagara, the Allegheny, Genesee and Southern Tier, the Finger Lakes, the east shore of Lake Ontario, the Black River, the Adirondacks and the St. Lawrence rivers, Lake Champlain, the Mohawk and the Hudson, the Catskills and the Delaware, New York City and Long Island. Watersheds that cross into a neighbouring state or Canada are cut off about 3 km past the New York line, apart from the older Lake Champlain and Hoosic ones, which are whole. Vermont, New Hampshire and Maine are built the same way as New York: the Connecticut, Merrimack, Saco, Androscoggin, Kennebec, Penobscot, St. John, Allagash and Aroostook, the Maine coast, and the Vermont side of Lake Champlain (Otter Creek, Winooski, Lamoille) and Lake Memphremagog. Massachusetts, Connecticut and Rhode Island are built the same way too: the Charles, Blackstone, Taunton, Concord and Nashua, the lower Connecticut, Farmington and Westfield, the Thames, Quinnipiac and the Connecticut coast, Narragansett Bay and Cape Cod. Their launches come from MassWildlife's boating access sites and Connecticut DEEP's boat and cartop launch lists. Rhode Island's launches are not on the map yet. The lower Kennebec, Penobscot and the other rivers below the head of tide are shown as always deep, because the tide, not the river, sets their depth. Their launches come from Vermont Fish &amp; Wildlife's fishing access areas, New Hampshire's list of access sites to public waters (GRANIT) and Maine's boat launch list, sorted into boat ramps and carry-in launches like New York's.${D.meta.qc?' Southern Quebec is on the map too, from the Ottawa River and Montreal east past Quebec City to the Chaudière, and from the Vermont and New York line north to the Laurentians. Quebec is built a different way, explained in part 9.':''} You can switch watersheds off under Watersheds on the Now tab. The full list: ${hu}. Big rivers and lakes show at any zoom. Creeks and small ponds load for the part of the map you're looking at once you zoom in, which keeps the page quick on a phone. It does not measure any river. It estimates how deep each river is at its shallow spots from four things: how big the river is, how steep it is, how much water is flowing, and what the nearest USGS gauge says right now. It has not yet learned from anyone's trips.</p>
 
  <h3>1. Which water is on the map</h3>
- <p>The rivers come from the USGS high-resolution river network (NHDPlus HR, the 1:24,000 map of every stream). I keep every stream that drains at least 8 km² (about 3 square miles), plus canals. Each river is cut into pieces about 250 m long (about 800 ft), and every piece gets its own depth. Lakes and ponds are drawn but not scored yet. Dams and waterfalls come from the same USGS data.</p>
+ <p>The rivers come from the USGS high-resolution river network (NHDPlus HR, the 1:24,000 map of every stream). I keep every stream that drains at least 8 km² (about 3 square miles), plus canals. Each river is cut into pieces about 250 m long (about 800 ft), and every piece gets its own depth. Lakes and ponds are drawn but not scored yet. Dams and waterfalls come from the same USGS data. Each one on a mapped river gets a short red and white stretch of line, about 300 m (1,000 ft), for the carry around it. Zoomed out it is drawn longer so you can still see it. Dams on canals with locks get no red stretch, since you can lock through. Known portage trails are not on the map yet.</p>
 
  <h3>2. How steep each piece is</h3>
  <p>Steep water is fast and shallow; flat water is slow and deep. Slope comes from the USGS 3DEP 10 m elevation model, which across most of New York is built from lidar. I read the ground height every 20 m along the river line, smooth out bumps from bridges and trees, and force it to only run downhill. That gives two slopes:</p>
@@ -1180,7 +1208,7 @@ async function loadRegions(){const ks=regWanted();if(!ks.length)return false;ks.
  res.forEach((j,n)=>{const k=ks[n],R=REGS[k];if(!j){regSt.delete(k);bad++;return}const [g,nw]=j;got++;
   nw.q.forEach((q,i)=>{Q[nw.fi0+i]=q});
   addPieces(g.rows);addLakes(g.lakes||[]);
-  for(const o of g.obst||[])obst.push({x:wx(o[1]),y:wy(o[0]),t:o[2],n:o[3],lp:o[4],pos:o[5]});
+  for(const o of g.obst||[])obst.push({x:wx(o[1]),y:wy(o[0]),la:o[0],t:o[2],n:o[3],lp:o[4],pos:o[5]});
   for(const l of g.launches||[])launches.push(mkLaunch(l));
   for(const t of g.towns||[]){const m=mkTown(t);if(m)towns.push(m)}
   roads.major.push(...decRoads(g.roads||[]));
