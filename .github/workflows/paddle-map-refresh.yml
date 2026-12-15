@@ -2,7 +2,7 @@ name: Paddle depth map flows
 
 # Once a day: pull the latest NOAA National Water Model run (now + 10-day forecast)
 # for the rivers on paddle-map/ and the latest USGS gauge readings, and commit
-# paddle-map/data/now.json, plus hourly wind (Open-Meteo) in wind.json. Public data only.
+# paddle-map/data/r/now_{region}.json and now_far.json, plus hourly wind (Open-Meteo) in wind.json. Public data only.
 
 on:
   schedule:
@@ -26,7 +26,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install numpy h5py h5netcdf
-      - name: Build now.json
+      - name: Build flows (r/now_*.json, now_far.json)
         run: WEB_DIR=paddle-map python3 paddle-map/pipeline/refresh.py
       - name: Build wind.json
         continue-on-error: true   # a wind hiccup should not hold back the river flows
@@ -35,7 +35,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add paddle-map/data/now.json paddle-map/data/wind.json
+          git add paddle-map/data/now_far.json paddle-map/data/r/now_*.json paddle-map/data/wind.json
           if git diff --cached --quiet; then
             echo "No changes."
             exit 0

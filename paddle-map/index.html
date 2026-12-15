@@ -221,7 +221,9 @@ function prog(){const p=total?clamp(loaded/total,0,1):0;$('#lbar').style.width=(
 // ---------- state
 let D={},P=[],N=0;           // pieces (grows as cells load; indices never change)
 let XYN=0;const lpMap=new Map();let IX={}; // coords used, river path -> piece ids sorted by distance, column index
-const TILE_Z=9;let CELLS={},TS=0.5;const cellSt=new Map(),minorSt=new Map();let tileBusy=false,minorBusy=false,pending=null;
+const TILE_Z=9;let CELLS={},TS=0.5;
+// regions: big rivers, launches, towns and flows come one region at a time once zoomed in to RZ; further out only far.json (the biggest rivers) draws
+let RZ=6.5;let REGS=[],CELLREG={};const regSt=new Map();let namesSt=0;const cellSt=new Map(),minorSt=new Map();let tileBusy=false,minorBusy=false,pending=null;
 let XY,OFF,BB;               // world coords, offsets, bboxes
 let depth,cls,blendA,colIdx; // per piece at current step
 let step=0,steps=[];
@@ -236,7 +238,7 @@ const tracks=store.get('tracks',[]);     // {id,name,date,c:[[la,lo]...],km}
 const spots=store.get('spots',[]);       // spots you marked by long-press: {id,la,lo,type,n,note,date}
 
 // ---------- map
-const map=L.map('map',{zoomControl:true,preferCanvas:true,minZoom:6,maxZoom:21,zoomSnap:.5,wheelPxPerZoomLevel:90,attributionControl:true});
+const map=L.map('map',{zoomControl:true,preferCanvas:true,minZoom:4,maxZoom:21,zoomSnap:.5,wheelPxPerZoomLevel:90,attributionControl:true});
 map.attributionControl.setPrefix(false);
 map.attributionControl.addAttribution('USGS 3DEP, NHDPlus HR · NOAA National Water Model · NYS DEC, State Parks · Vermont ANR · NH GRANIT · Maine GeoLibrary · Natural Resources Canada · Environment Canada · CEHQ Québec · Overture Maps');
 L.control.scale({imperial:true,metric:true,position:'bottomleft',maxWidth:130}).addTo(map);
@@ -436,7 +438,7 @@ const tint=(h,t)=>{const [L1,C1,H1]=okl(h),[L2,C2,H2]=okl(TINT),d=((H2-H1+3*Math
 for(let c=0;c<6;c++){PAL[c]=[];for(let b=0;b<5;b++){const a=c===4||c===5?0:b/4*(c===0?0.5:0.9);PAL[c][b]=a?tint(BASE[c],a):BASE[c]}}
 
 function draw(ctx,r){
- if(!N)return;const v=view(),z=v.z;ctx.setTransform(r,0,0,r,0,0);ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
+ if(!N)return;const v=view(),z=v.z,farZ=z<RZ;ctx.setTransform(r,0,0,r,0,0);ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
  // the canvas reaches DPAD pixels past each edge of the screen
  v.ox-=DPAD[0];v.oy-=DPAD[1];v.x0-=DPAD[0]/v.sc;v.y0-=DPAD[1]/v.sc;v.x1+=DPAD[0]/v.sc;v.y1+=DPAD[1]/v.sc;
  const X=x=>x*v.sc-v.ox,Y=y=>y*v.sc-v.oy, pad=8/v.sc;
@@ -453,11 +455,11 @@ function draw(ctx,r){
  // lakes
  ctx.fillStyle=S.base==='relief'?'rgba(56,150,190,.42)':'rgba(56,150,190,.12)';ctx.strokeStyle='rgba(120,210,240,.55)';ctx.lineWidth=z<10?0.6:1;
  ctx.beginPath();
- for(const k of lakes){if(offH(k.h)||!inView(k.bb[0],k.bb[1],k.bb[2],k.bb[3]))continue;if(z<9&&k.area<0.3)continue;
+ for(const k of lakes){if(offH(k.h)||k.far!==+farZ||!inView(k.bb[0],k.bb[1],k.bb[2],k.bb[3]))continue;if(z<9&&k.area<0.3)continue;
   for(const ring of k.r){penX=NaN;line(ring,0,ring.length);ctx.closePath()}}
  ctx.fill('evenodd');ctx.stroke();
  // roads
- if(S.showRoads){
+ if(S.showRoads&&!farZ){
   const lv=[[0,'rgba(235,240,236,.55)',z<9?1.2:z<12?1.8:2.6],[1,'rgba(220,226,222,.42)',z<9?.7:z<12?1.2:1.9],[2,'rgba(210,216,212,.32)',z<11?.6:1.2],[3,'rgba(200,206,202,.25)',.8]];
   for(const [l,col,w] of lv){const set=l<2?roads.major:l===2?roads.tertiary:roads.minor;if(!set)continue;
    if(l===2&&z<10)continue;if(l===3&&z<12.5)continue;
@@ -469,7 +471,7 @@ function draw(ctx,r){
  if(D.area){ctx.setLineDash([6,5]);ctx.strokeStyle='rgba(0,245,212,.45)';ctx.lineWidth=1.4;ctx.beginPath();for(const ring of D.area)line(ring,0,ring.length);ctx.stroke();ctx.setLineDash([])}
  // rivers: choose visible
  const minDA=z<TILE_Z?150:z<9.75?40:z<10.5?15:0;
- const vis=[];for(let i=0;i<N;i++){if(P[i].da<minDA||(!S.small&&P[i].da<25)||offH(P[i].h))continue;if(inView(BB[i*4],BB[i*4+1],BB[i*4+2],BB[i*4+3]))vis.push(i)}
+ const vis=[];for(let i=0;i<N;i++){if(P[i].far!==+farZ)continue;if(!farZ&&P[i].da<minDA||(!S.small&&P[i].da<25)||offH(P[i].h))continue;if(inView(BB[i*4],BB[i*4+1],BB[i*4+2],BB[i*4+3]))vis.push(i)}
  const wz=z<9?0.55:z<10?0.75:z<11?1:z<12.5?1.3:z<15.5?1.7:z<17?1.2:0.8; // thinner when zoomed right in, so the photo shows
  const wid=i=>clamp(0.7+Math.log10(P[i].da)*0.85,0.8,4.2)*wz;
  const path=(i)=>line(XY,OFF[i],OFF[i+1]);
@@ -501,7 +503,7 @@ function draw(ctx,r){
  for(const t of towns){const rule=TR[t.c];if(!rule||z<rule[0])continue;const x=X(t.x),y=Y(t.y);if(x<-50||y<-20||x>ctx.canvas.width/r||y>ctx.canvas.height/r)continue;
   ctx.font=rule[1];const w=ctx.measureText(t.n).width;if(!fits(x-w/2-2,y-9,w+4,18))continue;
   ctx.lineWidth=3.2;ctx.strokeStyle='rgba(4,12,9,.9)';ctx.strokeText(t.n,x-w/2,y);ctx.fillStyle=t.c==='hamlet'?'#c9d4ce':'#fff';ctx.fillText(t.n,x-w/2,y)}
- if(z>=10){ctx.font='italic 500 12.5px Barlow';for(const k of lakes){if(!k.n||k.area<(z<11?1:0.08))continue;const x=X(k.cx),y=Y(k.cy);const w=ctx.measureText(k.n).width;if(x<0||y<0||x>ctx.canvas.width/r||y>ctx.canvas.height/r)continue;if(!fits(x-w/2,y-8,w,16))continue;
+ if(z>=10){ctx.font='italic 500 12.5px Barlow';for(const k of lakes){if(!k.n||k.far||k.area<(z<11?1:0.08))continue;const x=X(k.cx),y=Y(k.cy);const w=ctx.measureText(k.n).width;if(x<0||y<0||x>ctx.canvas.width/r||y>ctx.canvas.height/r)continue;if(!fits(x-w/2,y-8,w,16))continue;
   ctx.lineWidth=3;ctx.strokeStyle='rgba(4,12,9,.85)';ctx.strokeText(k.n,x-w/2,y);ctx.fillStyle='#bfe9f7';ctx.fillText(k.n,x-w/2,y)}}
 }
 const redraw=()=>can._c&&can.reset();
@@ -569,13 +571,13 @@ function stripCss(ids,bins=60){
 }
 
 // ---------- hit testing
-function hit(x,y,tolPx){const z=map.getZoom(),sc=Math.pow(2,z),tol=tolPx/sc;let best=null,bd=tol*tol;
+function hit(x,y,tolPx){const z=map.getZoom(),sc=Math.pow(2,z),tol=tolPx/sc;let best=null,bd=tol*tol;if(z<RZ)return null;
  const minDA=z<TILE_Z?150:z<9.75?40:z<10.5?15:0;
- for(let i=0;i<N;i++){if(P[i].da<minDA||offH(P[i].h))continue;if(x<BB[i*4]-tol||x>BB[i*4+2]+tol||y<BB[i*4+1]-tol||y>BB[i*4+3]+tol)continue;
+ for(let i=0;i<N;i++){if(P[i].far||P[i].da<minDA||offH(P[i].h))continue;if(x<BB[i*4]-tol||x>BB[i*4+2]+tol||y<BB[i*4+1]-tol||y>BB[i*4+3]+tol)continue;
   for(let j=OFF[i];j<OFF[i+1]-2;j+=2){const ax=XY[j],ay=XY[j+1],bx=XY[j+2],by=XY[j+3];const dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy;let t=L2?((x-ax)*dx+(y-ay)*dy)/L2:0;t=clamp(t,0,1);const ex=ax+t*dx-x,ey=ay+t*dy-y,d=ex*ex+ey*ey;if(d<bd){bd=d;best=i}}}
  return best}
 function inRing(x,y,r){let c=false;for(let i=0,j=r.length-2;i<r.length;j=i,i+=2){const xi=r[i],yi=r[i+1],xj=r[j],yj=r[j+1];if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))c=!c}return c}
-function lakeAt(x,y){for(const k of lakes){if(offH(k.h)||x<k.bb[0]||x>k.bb[2]||y<k.bb[1]||y>k.bb[3])continue;let inside=false;for(const r of k.r)if(inRing(x,y,r))inside=!inside;if(inside)return k}return null}
+function lakeAt(x,y){if(map.getZoom()<RZ)return null;for(const k of lakes){if(k.far||offH(k.h)||x<k.bb[0]||x>k.bb[2]||y<k.bb[1]||y>k.bb[3])continue;let inside=false;for(const r of k.r)if(inRing(x,y,r))inside=!inside;if(inside)return k}return null}
 const nearestPiece=(la,lo,px)=>hit(wx(lo),wy(la),px);
 
 // ---------- markers
@@ -1098,7 +1100,7 @@ function parseLatLon(t){t=t.trim();let m=t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)||
   if(!parts[1][4]&&!parts[0][4]&&lo>40)lo=-lo;return chk(la,lo)}
  return null;
  function chk(la,lo){return isFinite(la)&&isFinite(lo)&&Math.abs(la)<=90&&Math.abs(lo)<=180&&!(la===0&&lo===0)?{la,lo}:null}}
-$('#q').oninput=()=>{const q=$('#q').value.trim().toLowerCase();if(q.length<2){sugg.style.display='none';return}
+$('#q').oninput=()=>{const q=$('#q').value.trim().toLowerCase();if(q.length<2){sugg.style.display='none';return}loadNames();
  const pinsIdx=pins.map((p,i)=>({t:'Pin',c:'#ffffff',n:p.n||'Dropped pin',sb:'your pin',go:()=>{map.setView([p.la,p.lo],14);openPin(i)}}));
  const res=[...IDX,...pinsIdx].filter(x=>x.n&&x.n.toLowerCase().includes(q)).sort((a,b)=>(b.n.toLowerCase().startsWith(q)-a.n.toLowerCase().startsWith(q))).slice(0,12);
  const gp=/\d/.test(q)?parseLatLon($('#q').value):null;if(gp)res.unshift({t:'GPS',c:'#e9f1ec',n:`Go to ${gp.la.toFixed(5)}, ${gp.lo.toFixed(5)}`,sb:'drop a pin here',go:()=>{map.setView([gp.la,gp.lo],Math.max(14,map.getZoom()));lastDrop=0;dropPin(L.latLng(gp.la,gp.lo))}});
@@ -1145,20 +1147,44 @@ $('#t').oninput=e=>{step=+e.target.value;if(step>0&&qSt===2&&!toldQ){toldQ=1;toa
 // ---------- loading by view: big rivers always, creeks and small lakes per 0.5-degree cell once zoomed in
 function hint(){const el=$('#zhint');if(!el||!N)return;const z=map.getZoom();
  const any=Object.keys(CELLS).length&&wantCells(true).length;
- const t=tileBusy?'Loading creeks and small lakes…':z<TILE_Z&&any?'Zoom in to see creeks and small lakes':'';el.textContent=t;el.style.display=t?'block':'none'}
+ const t=[...regSt.values()].includes(1)?'Loading rivers…':tileBusy?'Loading creeks and small lakes…':map.getZoom()<RZ?'Zoom in to see more rivers':z<TILE_Z&&any?'Zoom in to see creeks and small lakes':'';el.textContent=t;el.style.display=t?'block':'none'}
 function wantCells(all){const b=map.getBounds().pad(0.4),out=[];
  for(let cx=Math.floor(b.getWest()/TS);cx<=Math.floor(b.getEast()/TS);cx++)for(let cy=Math.floor(b.getSouth()/TS);cy<=Math.floor(b.getNorth()/TS);cy++){const k=cx+'_'+cy;if(CELLS[k]&&CELLS[k][0]+CELLS[k][1]>0&&!cellOff(k)&&(all||!cellSt.has(k)))out.push(k)}
  return out}
-// big Quebec rivers and lakes: one file, loaded the first time the view reaches Quebec (and a Quebec watershed is on)
+// regions: each one's big rivers, lakes, dams, launches, towns, roads and flows, loaded the first time the view reaches it
 let qSt=0,toldQ=0;
-function qWanted(){const q=D.meta&&D.meta.qc;if(!q||qSt)return false;if(q.h.every(h=>HOFF[h]))return false;
- const b=map.getBounds().pad(0.1),x=q.box;return b.getEast()>x[0]&&b.getWest()<x[2]&&b.getNorth()>x[1]&&b.getSouth()<x[3]}
-async function loadQ(){if(!qWanted())return;qSt=1;const el=$('#zhint');if(el){el.textContent='Loading Quebec rivers…';el.style.display='block'}
- try{const r=await fetch('data/overview_q.json');if(!r.ok)throw new Error(r.status);const j=await r.json();addPieces(j.rows);addLakes(j.lakes||[]);qSt=2;afterIngest()}
- catch(e){qSt=0;toast("Quebec rivers didn't load. Move the map to try again.")}
- hint();loadView()}
-async function loadView(){if(!N)return;loadQ();if(tileBusy||map.getZoom()<TILE_Z){hint();return}
- const ks=wantCells().filter(k=>!cellSt.has(k));if(!ks.length){hint();return}
+function regWanted(){if(!REGS.length||map.getZoom()<RZ)return [];const b=map.getBounds().pad(0.5),out=[];
+ for(let cx=Math.floor(b.getWest()/TS);cx<=Math.floor(b.getEast()/TS);cx++)for(let cy=Math.floor(b.getSouth()/TS);cy<=Math.floor(b.getNorth()/TS);cy++){const k=CELLREG[cx+'_'+cy];if(k!=null&&!regSt.has(k)&&!out.includes(k))out.push(k)}
+ return out}
+const getJ=u=>fetch(u).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});
+const mkLaunch=l=>({la:l[0],lo:l[1],n:l[2]||l[3]||'Launch',w:l[3]||'',a:l[4]||'',src:l[5],fa:l[5]==='Fishing access',ty:ltype(l[5],l[4]||'')});
+const TCR={city:0,town:1,village:2,hamlet:3};
+const mkTown=t=>TCR[t[4]]!=null?{la:t[0],lo:t[1],x:wx(t[1]),y:wy(t[0]),n:t[2],c:t[4],p:t[5]}:null;
+const setGfac=()=>{gfac=gauges.map(g=>g.qobs!=null&&g.qmodel>0?clamp(g.qobs/g.qmodel,0.25,4):0)};
+async function loadRegions(){const ks=regWanted();if(!ks.length)return false;ks.forEach(k=>regSt.set(k,1));hint();
+ const res=await Promise.all(ks.map(k=>Promise.all([getJ('data/r/'+REGS[k].id+'.json'),getJ('data/r/now_'+REGS[k].id+'.json')]).catch(()=>null)));
+ let bad=0,got=0;
+ res.forEach((j,n)=>{const k=ks[n],R=REGS[k];if(!j){regSt.delete(k);bad++;return}const [g,nw]=j;got++;
+  nw.q.forEach((q,i)=>{Q[nw.fi0+i]=q});
+  addPieces(g.rows);addLakes(g.lakes||[]);
+  for(const o of g.obst||[])obst.push({x:wx(o[1]),y:wy(o[0]),t:o[2],n:o[3],lp:o[4],pos:o[5]});
+  for(const l of g.launches||[])launches.push(mkLaunch(l));
+  for(const t of g.towns||[]){const m=mkTown(t);if(m)towns.push(m)}
+  roads.major.push(...decRoads(g.roads||[]));
+  for(const gg of gauges){if(gg.fi<R.fi0||gg.fi>=R.fi1)continue;const r=Q[gg.fi];gg.qmodel=r&&r[0]!=null?r[0]*(gg.sc||1):null;
+   const o=nw.gauges&&nw.gauges[gg.site];if(o&&gg.qobs==null){gg.qobs=o[0];gg.tobs=o[1]}}
+  if(R.id==='qc')qSt=2;regSt.set(k,2)});
+ if(got){towns.sort((a,b)=>TCR[a.c]-TCR[b.c]||b.p-a.p);setGfac();afterIngest();buildIndex();addMarkers();syncLayers()}
+ if(bad)toast("Some river data didn't load. Move the map to try again.");
+ hint();return got>0}
+// river and lake names for search: every region's list, fetched the first time someone types in search
+async function loadNames(){if(namesSt)return;namesSt=1;
+ const res=await Promise.all(REGS.map(R=>getJ('data/r/names_'+R.id+'.json').catch(()=>null)));
+ if(res.some(j=>!j))namesSt=0;
+ const NM={r:[],l:[]};for(const j of res)if(j){NM.r.push(...j.r);NM.l.push(...j.l)}
+ D.names=NM;buildIndex();if($('#q').value.trim().length>=2)$('#q').oninput()}
+async function loadView(){if(!N)return;if(await loadRegions())return loadView();if(tileBusy||map.getZoom()<TILE_Z){hint();return}
+ const ks=wantCells().filter(k=>!cellSt.has(k)&&regSt.get(CELLREG[k])===2);if(!ks.length){hint();return}
  tileBusy=true;ks.forEach(k=>cellSt.set(k,1));hint();
  const res=await Promise.all(ks.map(k=>fetch('data/t/'+k+'.json').then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).catch(()=>{cellSt.delete(k);return null})));
  const rows=[],lk=[],rd=[];for(const j of res){if(!j)continue;for(const r of j.p)rows.push(r);for(const r of j.l||[])lk.push(r);for(const r of j.r||[])rd.push(r)}
@@ -1170,7 +1196,7 @@ async function loadMinor(){if(!N||minorBusy||map.getZoom()<12.5||!S.showRoads)re
  const res=await Promise.all(ks.map(k=>fetch('data/t/m_'+k+'.json').then(r=>r.ok?r.json():null).catch(()=>{minorSt.delete(k);return null})));
  for(const j of res)if(j)roads.minor.push(...decRoads(j));minorBusy=false;redraw();setTimeout(loadMinor,0)}
 function growA(a,n,C){if(a&&a.length>=n)return a;const b=new C(Math.max(n,Math.ceil((a?a.length:0)*1.5)));if(a)b.set(a);return b}
-function addPieces(rows){const n0=N,add=rows.length;if(!add)return;const ix=IX;
+function addPieces(rows,far){const n0=N,add=rows.length;if(!add)return;const ix=IX;
  let tot=0;const dec=rows.map(r=>{const a=decLine(r[0]);tot+=a.length;return a});
  XY=growA(XY,XYN+tot,Float64Array);OFF=growA(OFF,n0+add+1,Uint32Array);BB=growA(BB,(n0+add)*4,Float64Array);
  depth=growA(depth,n0+add,Float32Array);cls=growA(cls,n0+add,Uint8Array);blendA=growA(blendA,n0+add,Uint8Array);colIdx=growA(colIdx,n0+add,Uint8Array);
@@ -1179,13 +1205,13 @@ function addPieces(rows){const n0=N,add=rows.length;if(!add)return;const ix=IX;
   const mid=Math.floor(a.length/4)*2,ll=map.unproject([a[mid],a[mid+1]],0);
   const p={name:r[ix.name],da:r[ix.da],slope:r[ix.slope],k:r[ix.k],qthr:r[ix.qthr],fi:r[ix.fi],kc:r[ix.kc],qbf:r[ix.qbf],p6:r[ix.p6],p12:r[ix.p12],canal:r[ix.canal],gauge:r[ix.gauge],
    seff:r[ix.seff],qmean:r[ix.qmean],fid:r[ix.fid],lp:r[ix.lp],pos:r[ix.pos],h:ix.h!=null?r[ix.h]:-1,ex:ix.ex!=null?r[ix.ex]:D.meta.expo,la:ll.lat,lo:ll.lng};
-  const q=Q[p.fi];p.qnow=q&&q[0]!=null?q[0]:null;P.push(p);
-  let l=lpMap.get(p.lp);if(!l)lpMap.set(p.lp,l=[]);l.push(i);touched.add(p.lp)}
+  const q=Q[p.fi];p.qnow=q&&q[0]!=null?q[0]:null;p.far=far?1:0;P.push(p);
+  if(far)continue;let l=lpMap.get(p.lp);if(!l)lpMap.set(p.lp,l=[]);l.push(i);touched.add(p.lp)}
  N=n0+add;OFF[N]=XYN;
  for(const lp of touched)lpMap.get(lp).sort((x,y)=>P[x].pos-P[y].pos);
  D.lpIdx=[...lpMap.values()]}
-function addLakes(lk){if(!lk.length)return;for(const k of lk){const r=k[0].map(poly=>decLine(poly[0]));const bb=bbOf(r[0]);for(const q of r.slice(1)){const b=bbOf(q);bb[0]=Math.min(bb[0],b[0]);bb[1]=Math.min(bb[1],b[1]);bb[2]=Math.max(bb[2],b[2]);bb[3]=Math.max(bb[3],b[3])}
-  const cx=(bb[0]+bb[2])/2,cy=(bb[1]+bb[3])/2,ll=map.unproject([cx,cy],0);lakes.push({r,bb,n:k[1],area:k[2],ft:k[3],h:k[4]!=null?k[4]:-1,cx,cy,la:ll.lat,lo:ll.lng})}
+function addLakes(lk,far){if(!lk.length)return;for(const k of lk){const r=k[0].map(poly=>decLine(poly[0]));const bb=bbOf(r[0]);for(const q of r.slice(1)){const b=bbOf(q);bb[0]=Math.min(bb[0],b[0]);bb[1]=Math.min(bb[1],b[1]);bb[2]=Math.max(bb[2],b[2]);bb[3]=Math.max(bb[3],b[3])}
+  const cx=(bb[0]+bb[2])/2,cy=(bb[1]+bb[3])/2,ll=map.unproject([cx,cy],0);lakes.push({r,bb,n:k[1],area:k[2],ft:k[3],h:k[4]!=null?k[4]:-1,far:far?1:0,cx,cy,la:ll.lat,lo:ll.lng})}
  lakes.sort((a,b)=>b.area-a.area)}
 const decRoads=a=>a.map(r=>{const c=decLine(r[0]);return {c,bb:bbOf(c),lv:r[1],n:r[2]}});
 function afterIngest(){applyStep();buildStretches();
@@ -1206,27 +1232,19 @@ function decLine(c){const n=c.length,out=new Float64Array(n);let x=0,y=0;for(let
 function bbOf(a){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(let i=0;i<a.length;i+=2){if(a[i]<x0)x0=a[i];if(a[i]>x1)x1=a[i];if(a[i+1]<y0)y0=a[i+1];if(a[i+1]>y1)y1=a[i+1]}return [x0,y0,x1,y1]}
 
 async function main(){
- const [pc,nowj,meta,gj,lk,ob,lj,tw,rm,ar,nmj]=await Promise.all([
-  get('data/overview.json',3e6),get('data/now.json',1.5e6),get('data/meta.json',4e3),get('data/gauges.json',3e4),get('data/lakes.json',4e5),get('data/obstacles.json',2e4),
-  get('data/launches_public.json',3e4),get('data/towns.json',3e5),get('data/roads_major.json',8e5),get('data/area.geojson',1.5e5),get('data/names.json',6e5)]);
- D.names=nmj;if(meta.tiles){TS=meta.tiles.size;CELLS=meta.tiles.cells;CELLHU=meta.tiles.cellHu||{}}
- meta.times=nowj.times;meta.nowBuilt=nowj.built;D.meta=meta;setHoff();Q=nowj.q;$('#built').textContent=new Date(meta.times[0].replace(' ','T')+'Z').toLocaleDateString([], {month:'short',day:'numeric'});
+ const [meta,gj,ar,fj,nf]=await Promise.all([get('data/meta.json',2e4),get('data/gauges.json',3e4),get('data/area.geojson',1.5e5),get('data/far.json',6e5),get('data/now_far.json',3e5)]);
+ D.names={r:[],l:[]};if(meta.tiles){TS=meta.tiles.size;CELLS=meta.tiles.cells;CELLHU=meta.tiles.cellHu||{}}
+ REGS=meta.regions||[];CELLREG=meta.cellReg||{};RZ=phone()?6.5:6;
+ meta.times=nf.times;meta.nowBuilt=nf.built;D.meta=meta;setHoff();Q=[];nf.fi.forEach((f,i)=>{Q[f]=nf.q[i]});$('#built').textContent=new Date(meta.times[0].replace(' ','T')+'Z').toLocaleDateString([], {month:'short',day:'numeric'});
  // relief image
  const rb=meta.relief||[[41.85,-77.95],[43.75,-74.55]];$('#nhu').textContent=(meta.hu8||[]).length;
  reliefLayer=L.tileLayer('data/relief/{z}/{x}/{y}.webp',{pane:'relief',maxZoom:21,minNativeZoom:(meta.reliefZ||[6,11])[0],maxNativeZoom:(meta.reliefZ||[6,11])[1],bounds:L.latLngBounds(rb),
   errorTileUrl:'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',attribution:'',keepBuffer:3});
- // pieces
- IX=Object.fromEntries(pc.cols.map((c,i)=>[c,i]));addPieces(pc.rows);pc.rows=null;
- // gauges
- gauges=gj;for(const g of gauges){const r=Q[g.fi];g.qmodel=r&&r[0]!=null?r[0]*(g.sc||1):null;const o=nowj.gauges&&nowj.gauges[g.site];if(o){g.qobs=o[0];g.tobs=o[1]}}
- gfac=gauges.map(g=>g.qobs!=null&&g.qmodel>0?clamp(g.qobs/g.qmodel,0.25,4):0);
- // lakes
- lakes=[];addLakes(lk);
- obst=ob.map(o=>({x:wx(o[1]),y:wy(o[0]),t:o[2],n:o[3],lp:o[4],pos:o[5]}));
- const mb=meta.bounds;launches=lj.filter(l=>l[0]>mb[1]-0.05&&l[0]<mb[3]+0.05&&l[1]>mb[0]-0.05&&l[1]<mb[2]+0.05).map(l=>({la:l[0],lo:l[1],n:l[2]||l[3]||'Launch',w:l[3]||'',a:l[4]||'',src:l[5],fa:l[5]==='Fishing access',ty:ltype(l[5],l[4]||'')}));
- const CR={city:0,town:1,village:2,hamlet:3};
- towns=tw.filter(t=>CR[t[4]]!=null).map(t=>({la:t[0],lo:t[1],x:wx(t[1]),y:wy(t[0]),n:t[2],c:t[4],p:t[5]})).sort((a,b)=>CR[a.c]-CR[b.c]||b.p-a.p);
- roads.major=decRoads(rm);roads.tertiary=[];roads.minor=[];
+ // the biggest rivers and lakes for the zoomed-out view; each region adds its own when the view reaches it
+ IX=Object.fromEntries(fj.cols.map((c,i)=>[c,i]));addPieces(fj.rows,1);fj.rows=null;
+ gauges=gj;for(const g of gauges){g.qmodel=null;g.qobs=null;g.tobs=null}setGfac();
+ lakes=[];addLakes(fj.lakes||[],1);
+ obst=[];launches=[];towns=[];roads.major=[];roads.tertiary=[];roads.minor=[];
  D.area=ar.features.flatMap(f=>(f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates).flatMap(poly=>poly.map(ring=>{const a=new Float64Array(ring.length*2);ring.forEach((p,j)=>{a[j*2]=wx(p[0]);a[j*2+1]=wy(p[1])});return a})));
  // time steps
  steps=meta.times.map((t,i)=>i);
@@ -1240,12 +1258,12 @@ async function main(){
  // try live USGS readings (works when hosted somewhere that allows it; otherwise the readings in now.json are used)
  try{const sites=gauges.filter(g=>/^\d+$/.test(g.site)).map(g=>g.site).join(',');const r=await fetch(`https://waterservices.usgs.gov/nwis/iv/?format=json&parameterCd=00060&sites=${sites}`);if(r.ok){const j=await r.json();
   for(const ts of j.value.timeSeries){const s=ts.sourceInfo.siteCode[0].value,v=ts.values[0].value.at(-1);const gi=gauges.findIndex(g=>g.site===s);if(gi>=0&&v&&+v.value>=0){gauges[gi].qobs=+v.value/CFS;gauges[gi].tobs=v.dateTime}}
-  gfac=gauges.map(g=>g.qobs!=null&&g.qmodel>0?clamp(g.qobs/g.qmodel,0.25,4):0);applyStep();redraw();addMarkers();syncLayers();render();toast('Live gauge readings loaded')}}catch(e){}
+  setGfac();applyStep();redraw();addMarkers();syncLayers();render();toast('Live gauge readings loaded')}}catch(e){}
  // Quebec: CEHQ readings, refreshed every 30 minutes on this site (canada_readings.json at the site root)
  try{if(gauges.some(g=>g.cehq)){const r=await fetch('../canada_readings.json',{cache:'no-cache'});if(r.ok){const R=(await r.json()).readings||{};let n=0;
   for(const g of gauges){if(!g.cehq)continue;const o=R[g.cehq];if(!o||o.discharge_cms==null||!(+o.discharge_cms>=0))continue;
    if(!g.tobs||new Date(o.datetime_iso)>new Date(g.tobs)){g.qobs=+o.discharge_cms;g.tobs=o.datetime_iso;n++}}
-  if(n){gfac=gauges.map(g=>g.qobs!=null&&g.qmodel>0?clamp(g.qobs/g.qmodel,0.25,4):0);applyStep();redraw();if(!detail)render()}}}}catch(e){}
+  if(n){setGfac();applyStep();redraw();if(!detail)render()}}}}catch(e){}
 }
 main().catch(err=>{$('#lmsg').textContent='The river data did not load. Reload the page to try again.';console.error(err)});
 }

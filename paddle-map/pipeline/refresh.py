@@ -1,5 +1,5 @@
 """Daily refresh: latest National Water Model flows (analysis + 10-day forecast) for every mapped flowline,
-plus the latest USGS gauge readings. Writes web/data/now.json. Run from the repo root:
+plus the latest USGS gauge readings. Writes web/data/r/now_{region}.json and now_far.json (now.json for an\nunsplit data folder). Run from the repo root:
     python pipeline/refresh.py
 Needs: numpy, h5py, h5netcdf."""
 import io, json, re, sys, datetime as dt, urllib.request, concurrent.futures as cf, csv, os
@@ -111,5 +111,18 @@ if os.path.exists(QX):
     except Exception as e:
         print("quebec skipped:", e)
 out = {"times": times, "built": now.strftime("%Y-%m-%d %H:%M UTC"), "source": [ana, f"medium_range t{mr[1]}z {mr[0]}"], "q": q, "gauges": gauges}
-json.dump(out, open(f"{WEB}/data/now.json", "w"), separators=(",", ":"))
+meta = json.load(open(f"{WEB}/data/meta.json"))
+if meta.get("regions"):
+    # the page loads flows one region at a time (data/r/now_{id}.json) plus the biggest rivers (data/now_far.json)
+    blank = [None] * len(times); site_fi = {g["site"]: g["fi"] for g in json.load(open(f"{WEB}/data/gauges.json"))}
+    for rg in meta["regions"]:
+        qq = q[rg["fi0"]:rg["fi1"]]; qq += [blank] * (rg["fi1"] - rg["fi0"] - len(qq))
+        gs = {s: v for s, v in gauges.items() if rg["fi0"] <= site_fi.get(s, -1) < rg["fi1"]}
+        json.dump({"times": out["times"], "built": out["built"], "fi0": rg["fi0"], "q": qq, "gauges": gs},
+                  open(f"{WEB}/data/r/now_{rg['id']}.json", "w"), separators=(",", ":"))
+    fis = json.load(open(f"{WEB}/data/now_far.json"))["fi"]
+    json.dump({"times": out["times"], "built": out["built"], "fi": fis, "q": [q[f] if f < len(q) else blank for f in fis]},
+              open(f"{WEB}/data/now_far.json", "w"), separators=(",", ":"))
+else:
+    json.dump(out, open(f"{WEB}/data/now.json", "w"), separators=(",", ":"))
 print("steps", len(times), times[0], "->", times[-1], "| flowlines", len(q), "valid", int(np.isfinite(Q[0]).sum()), "| gauges", len(gauges))
