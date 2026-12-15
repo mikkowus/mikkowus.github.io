@@ -446,11 +446,13 @@ function draw(ctx,r){
  const SK=z<11?(z<TILE_Z?1.4:0.9):0;
  // a piece that starts where the last one ended carries on the same line (no new start point); lineTo right after
  // beginPath acts as a start point, so this is safe across paths
- let penX=NaN,penY=NaN;
+ // penX/Y is where the pen sits; endX/Y is where the last piece really ended (the pen can lag behind it when its
+ // last points were skipped, so continuity is judged against the real end or chains of tiny pieces break into dashes)
+ let penX=NaN,penY=NaN,endX=NaN,endY=NaN;
  const line=(a,o,e)=>{let lx=X(a[o]),ly=Y(a[o+1]);if(!SK){ctx.moveTo(lx,ly);for(let j=o+2;j<e;j+=2)ctx.lineTo(X(a[j]),Y(a[j+1]));return}
-  const cont=Math.abs(lx-penX)<SK&&Math.abs(ly-penY)<SK;if(cont){lx=penX;ly=penY}else ctx.moveTo(lx,ly);
+  const cont=Math.abs(lx-endX)<0.5&&Math.abs(ly-endY)<0.5&&penX===penX;if(cont){lx=penX;ly=penY}else ctx.moveTo(lx,ly);
   for(let j=o+2;j<e;j+=2){const x=X(a[j]),y=Y(a[j+1]);if(Math.abs(x-lx)<SK&&Math.abs(y-ly)<SK&&(j<e-2||cont))continue;ctx.lineTo(x,y);lx=x;ly=y}
-  penX=lx;penY=ly};
+  penX=lx;penY=ly;endX=X(a[e-2]);endY=Y(a[e-1])};
  const inView=(a,b,c,d)=>!(c<v.x0-pad||a>v.x1+pad||d<v.y0-pad||b>v.y1+pad);
  // lakes
  ctx.fillStyle=S.base==='relief'?'rgba(56,150,190,.42)':'rgba(56,150,190,.12)';ctx.strokeStyle='rgba(120,210,240,.55)';ctx.lineWidth=z<10?0.6:1;
