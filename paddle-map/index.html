@@ -197,7 +197,9 @@ const wx=lo=>(lo+180)/360*256;
 const wy=la=>{const s=Math.sin(la*Math.PI/180);return (0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*256};
 
 // ---------- settings
-const S=Object.assign({minD:15,okD:30,goodD:60,gauge:true,showRoads:true,showLaunch:true,showHand:true,showFish:true,showPins:true,showGauges:true,farPins:false,small:true,blend:true,base:'relief',nysYear:'Latest',riverOp:1,reliefB:1.8,wind:false},store.get('settings',{}));
+const S=Object.assign({minD:15,okD:30,goodD:50.8,gauge:true,showRoads:true,showLaunch:true,showHand:true,showFish:true,showPins:true,showGauges:true,farPins:false,small:true,blend:true,base:'terrain',nysYear:'Latest',riverOp:1,reliefB:1.8,wind:false},store.get('settings',{}));
+// Dec 15: new defaults for everyone once: light terrain background and 20 in for green (was relief and 2 ft)
+if((S.sv||0)<2){if(S.base==='relief')S.base='terrain';if(Math.abs(S.goodD-60)<0.5)S.goodD=50.8;S.sv=2;store.set('settings',S)}
 if(!(S.okD>S.minD&&S.okD<S.goodD))S.okD=Math.min(Math.max(30,S.minD+5),S.goodD-5);
 const fmtD=cm=>{const n=Math.round(cm/2.54);return n%12===0?(n/12)+' ft':n+' in'};
 const saveS=()=>store.set('settings',S);
@@ -258,12 +260,14 @@ const NYS=L.TileLayer.extend({getTileUrl(c){const ts=this.getTileSize(),nw=c.sca
  const a=cr.project(map.unproject(nw,c.z)),b=cr.project(map.unproject(se,c.z));
  return `https://orthos.its.ny.gov/arcgis/rest/services/wms/${this.options.svc}/MapServer/export?bbox=${a.x},${b.y},${b.x},${a.y}&bboxSR=3857&imageSR=3857&size=256,256&format=jpg&transparent=false&f=image`}});
 const BASES={
+ terrain:{l:'Terrain',mk:()=>L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:17,maxZoom:21,attribution:'Esri, HERE, Garmin, USGS, NRCan, OpenStreetMap contributors'})},
  relief:{l:'Relief'},
  sat:{l:'Satellite',mk:()=>L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:19,maxZoom:21,attribution:'Esri, Maxar, Earthstar Geographics'})},
  nys:{l:'NY aerial photos',mk:()=>new NYS('',{maxZoom:21,svc:S.nysYear,attribution:'NYS ITS orthoimagery'})},
  topo:{l:'Topo',mk:()=>L.tileLayer('https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:16,maxZoom:21,attribution:'USGS The National Map'})},
  osm:{l:'Streets',mk:()=>L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxNativeZoom:19,maxZoom:21,attribution:'© OpenStreetMap contributors'})}};
 const baseBroken={};let baseLayer=null;
+const LIGHT=new Set(['terrain','topo','osm']); // these maps have their own roads and place names
 function setBase(k,first){if(!BASES[k])k='relief';
  if(baseLayer){baseLayer.remove();baseLayer=null}
  S.base=k;saveS();
@@ -273,7 +277,7 @@ function setBase(k,first){if(!BASES[k])k='relief';
   lay.on('tileload',()=>{ok++});
   lay.on('tileerror',()=>{bad++;if(bad>=4&&!ok&&!baseBroken[k]){baseBroken[k]=true;toast(BASES[k].l+" pictures can't load on this page. They work on the hosted site.");setBase('relief');if(!detail&&tab==='now')render()}});
   baseLayer=lay.addTo(map);
-  if(!first&&(k==='topo'||k==='osm')&&S.showRoads){S.showRoads=false;saveS()}}
+  }
  redraw&&redraw()}
 function setRiverOp(){map.getPane('water').style.opacity=S.riverOp}
 function setReliefB(){map.getPane('relief').style.filter=S.reliefB>1.01?`brightness(${S.reliefB})`:''}
@@ -463,7 +467,7 @@ function draw(ctx,r){
   for(const ring of k.r){penX=NaN;line(ring,0,ring.length);ctx.closePath()}}
  ctx.fill('evenodd');ctx.stroke();
  // roads
- if(S.showRoads&&!farZ){
+ if(S.showRoads&&!farZ&&!LIGHT.has(S.base)){
   const lv=[[0,'rgba(235,240,236,.55)',z<9?1.2:z<12?1.8:2.6],[1,'rgba(220,226,222,.42)',z<9?.7:z<12?1.2:1.9],[2,'rgba(210,216,212,.32)',z<11?.6:1.2],[3,'rgba(200,206,202,.25)',.8]];
   for(const [l,col,w] of lv){const set=l<2?roads.major:l===2?roads.tertiary:roads.minor;if(!set)continue;
    if(l===2&&z<10)continue;if(l===3&&z<12.5)continue;
@@ -481,10 +485,10 @@ function draw(ctx,r){
  const path=(i)=>line(XY,OFF[i],OFF[i+1]);
  ctx.lineCap='round';ctx.lineJoin='round';
  // dark casing for contrast
- ctx.strokeStyle='rgba(5,10,8,.75)';
+ const lightB=LIGHT.has(S.base);ctx.strokeStyle=lightB?'rgba(20,30,26,.7)':'rgba(5,10,8,.75)';
  const byW=new Map();for(const i of vis){const w=Math.round(wid(i)*2)/2;(byW.get(w)||byW.set(w,[]).get(w)).push(i)}
  // zoomed out, the thin mid-size rivers skip the casing (half the drawing for them, and they read fine without it)
- for(const [w,ids] of byW){ctx.lineWidth=w+1.6;ctx.beginPath();for(const i of ids)if(z>=9||P[i].da>=150)path(i);ctx.stroke()}
+ for(const [w,ids] of byW){ctx.lineWidth=w+1.6;ctx.beginPath();for(const i of ids)if(z>=9||P[i].da>=150||lightB)path(i);ctx.stroke()}
  // high water glow
  const hi=vis.filter(i=>hiAt(i,steps[step]));
  if(hi.length){ctx.strokeStyle='rgba(127,215,255,.8)';for(const [w,ids] of byW){const s2=ids.filter(i=>hiAt(i,steps[step]));if(!s2.length)continue;ctx.lineWidth=w+4.5;ctx.beginPath();for(const i of s2)path(i);ctx.stroke()}}
@@ -505,10 +509,10 @@ function draw(ctx,r){
  const placed=[];const fits=(x,y,w,h)=>{for(const p of placed)if(x<p[0]+p[2]&&x+w>p[0]&&y<p[1]+p[3]&&y+h>p[1])return false;placed.push([x,y,w,h]);return true};
  ctx.textAlign='left';ctx.textBaseline='middle';
  const TR={city:[7,'700 15px Barlow'],town:[8.5,'600 13.5px Barlow'],village:[10,'600 12.5px Barlow'],hamlet:[12,'500 12px Barlow']};
- for(const t of towns){const rule=TR[t.c];if(!rule||z<rule[0])continue;const x=X(t.x),y=Y(t.y);if(x<-50||y<-20||x>ctx.canvas.width/r||y>ctx.canvas.height/r)continue;
+ if(!LIGHT.has(S.base))for(const t of towns){const rule=TR[t.c];if(!rule||z<rule[0])continue;const x=X(t.x),y=Y(t.y);if(x<-50||y<-20||x>ctx.canvas.width/r||y>ctx.canvas.height/r)continue;
   ctx.font=rule[1];const w=ctx.measureText(t.n).width;if(!fits(x-w/2-2,y-9,w+4,18))continue;
   ctx.lineWidth=3.2;ctx.strokeStyle='rgba(4,12,9,.9)';ctx.strokeText(t.n,x-w/2,y);ctx.fillStyle=t.c==='hamlet'?'#c9d4ce':'#fff';ctx.fillText(t.n,x-w/2,y)}
- if(z>=10){ctx.font='italic 500 12.5px Barlow';for(const k of lakes){if(!k.n||k.far||k.area<(z<11?1:0.08))continue;const x=X(k.cx),y=Y(k.cy);const w=ctx.measureText(k.n).width;if(x<0||y<0||x>ctx.canvas.width/r||y>ctx.canvas.height/r)continue;if(!fits(x-w/2,y-8,w,16))continue;
+ if(z>=10&&!LIGHT.has(S.base)){ctx.font='italic 500 12.5px Barlow';for(const k of lakes){if(!k.n||k.far||k.area<(z<11?1:0.08))continue;const x=X(k.cx),y=Y(k.cy);const w=ctx.measureText(k.n).width;if(x<0||y<0||x>ctx.canvas.width/r||y>ctx.canvas.height/r)continue;if(!fits(x-w/2,y-8,w,16))continue;
   ctx.lineWidth=3;ctx.strokeStyle='rgba(4,12,9,.85)';ctx.strokeText(k.n,x-w/2,y);ctx.fillStyle='#bfe9f7';ctx.fillText(k.n,x-w/2,y)}}
 }
 const redraw=()=>can._c&&can.reset();
@@ -672,7 +676,7 @@ function renderNow(){
   <label><span><span class="sw" style="background:var(--scrape);display:inline-block;width:18px;vertical-align:middle;margin-right:6px"></span>Orange up to (inches)</span><input type="number" id="sok" min="4" max="48" step="1" value="${Math.round(S.okD/2.54)}"></label>
   <label><span><span class="sw" style="background:var(--ok);display:inline-block;width:18px;vertical-align:middle;margin-right:6px"></span>Yellow up to, green from (inches)</span><input type="number" id="sgood" min="8" max="60" step="1" value="${Math.round(S.goodD/2.54)}"></label>
  </div>
- ${(Math.round(S.minD/2.54)!==6||Math.round(S.okD/2.54)!==12||Math.round(S.goodD/2.54)!==24)?'<button class="btn" id="sreset">Back to 6 in, 1 ft, 2 ft</button>':''}
+ ${(Math.round(S.minD/2.54)!==6||Math.round(S.okD/2.54)!==12||Math.round(S.goodD/2.54)!==20)?'<button class="btn" id="sreset">Back to 6 in, 1 ft, 20 in</button>':''}
  <h3>Show</h3>
  <label class="ck"><input type="checkbox" id="cgauge" ${S.gauge?'checked':''}>Correct the model with today's gauge readings</label>
  <label class="ck"><input type="checkbox" id="cblend" ${S.blend?'checked':''}>Red tint where shallow spots cluster</label>
@@ -1031,7 +1035,7 @@ function bind(){
  const hud=document.getElementById('hud');if(hud)hud.ontoggle=()=>{huOpen=hud.open};
  on('huall','onclick',()=>setHuOff(((D.meta&&D.meta.hu8)||[]).map(h=>h[0]),false));
  on('hunone','onclick',()=>setHuOff(((D.meta&&D.meta.hu8)||[]).map(h=>h[0]),true));
- on('sreset','onclick',()=>{S.minD=15;S.okD=30;S.goodD=60;saveS();applyStep();redraw();render()});
+ on('sreset','onclick',()=>{S.minD=15;S.okD=30;S.goodD=50.8;saveS();applyStep();redraw();render()});
  body.querySelectorAll('[data-base]').forEach(b=>b.onclick=()=>{setBase(b.dataset.base);render()});
  on('nysyear','onchange',e=>{S.nysYear=e.target.value;saveS();setBase('nys');render()});
  on('cwind','onchange',e=>{setWind(e.target.checked);render()});
