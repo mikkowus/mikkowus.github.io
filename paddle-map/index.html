@@ -1050,14 +1050,14 @@ const sugg=$('#sugg');let IDX=[];
 function buildIndex(){
  const NM=D.names||{r:[],l:[]};
  IDX=[...NM.r.sort((a,b)=>b[6]-a[6]).map(([n,lp,w,s2,e,nn,len])=>({t:'River',c:'#2ee59d',n,sb:km(len)+' km',go:()=>{pending={t:'r',lp,name:n};map.fitBounds([[s2,w],[nn,e]],{padding:[40,40],maxZoom:13});tryPending()}})),
-  ...NM.l.map(([n,la,lo,a])=>({t:'Lake',c:'#4aa3ff',n,sb:(a>=1?a.toFixed(1):a.toFixed(2))+' km²',go:()=>{pending={t:'l',name:n,la,lo};map.setView([la,lo],Math.max(a>20?10:a>2?11.5:13,map.getZoom()));tryPending()}})),
+  ...NM.l.map(([n,la,lo,a])=>({t:'Lake',c:'#4aa3ff',n,sb:(a>=1?a.toFixed(1):a.toFixed(2))+' km²',go:()=>{pending={t:'l',name:n,la,lo,a};map.setView([la,lo],Math.max(a>20?10:a>2?11.5:13,map.getZoom()));tryPending()}})),
   ...launches.map(l=>({t:LTY[l.ty].l,c:l.fa?'#8ecae6':'#00f5d4',n:l.n,sb:l.w,go:()=>{map.setView([l.la,l.lo],14);openLaunch(l)}})),
   ...towns.filter(t=>t.c!=='hamlet').map(t=>({t:'Town',c:'#e9f1ec',n:t.n,sb:t.c,go:()=>map.setView([t.la,t.lo],12)})),
   ...towns.filter(t=>t.c==='hamlet').map(t=>({t:'Town',c:'#c9d4ce',n:t.n,sb:'hamlet',go:()=>map.setView([t.la,t.lo],13)}))];
 }
 function tryPending(){if(!pending)return;const q=pending;
  if(q.t==='r'){let best=null;for(const s of D.stretches)if(s.lp===q.lp&&s.name===q.name&&(!best||s.len>best.len))best=s;if(best){pending=null;openStretch(best.k)}}
- else{let best=null,bd=3;for(const k of lakes){if(k.n!==q.name)continue;const d=crowMi(q.la,q.lo,k.la,k.lo)/1000;if(d<bd){bd=d;best=k}}if(best){pending=null;openLake(best)}}}
+ else{let best=null,bd=Math.max(3,Math.sqrt(q.a||0)*1.5);for(const k of lakes){if(k.n!==q.name)continue;const d=crowMi(q.la,q.lo,k.la,k.lo)/1000;if(d<bd){bd=d;best=k}}if(best){pending=null;openLake(best)}}}
 // pasted GPS: "42.7163, -76.4367", "42.7163 N 76.4367 W", 42°42'58.7"N 76°26'12.1"W, or a Google Maps link
 function parseLatLon(t){t=t.trim();let m=t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)||t.match(/[?&](?:q|query|destination|ll)=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/i);
  if(m)return chk(+m[1],+m[2]);
