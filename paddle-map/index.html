@@ -138,7 +138,7 @@ select,input[type=text],input[type=date],input[type=number],textarea{background:
  <div id="top">
   <div class="brand">
    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 20c5-6 9-6 13 0s8 6 13 0" fill="none" stroke="#00f5d4" stroke-width="3" stroke-linecap="round"/><path d="M6 12c4 3 16 3 20 0l-2 4c-4 2-12 2-16 0z" fill="#ffd166"/></svg>
-   <div><h1>Paddle depth map</h1><div class="sub">NY, New England, southern Quebec and Ottawa · <span id="nhu"></span> watersheds · model run <span id="built"></span></div></div>
+   <div><h1>Paddle depth map</h1><div class="sub"><span id="area">NY, New England, southern Quebec and Ottawa</span> · <span id="nhu"></span> watersheds · model run <span id="built"></span></div></div>
   </div>
   <div class="search"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="#9db1a6" stroke-width="2"/><path d="M15 15l6 6" stroke="#9db1a6" stroke-width="2" stroke-linecap="round"/></svg>
    <input id="q" type="search" placeholder="River, lake, launch, town or GPS" autocomplete="off" aria-label="Search"></div>
@@ -1295,7 +1295,7 @@ function bbOf(a){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(let i=0;i<a.length;i+=2){
 async function main(){
  const [meta,gj,ar,fj,nf]=await Promise.all([get('data/meta.json',2e4),get('data/gauges.json',3e4),get('data/area.geojson',1.5e5),get('data/far.json',6e5),get('data/now_far.json',3e5)]);
  D.names={r:[],l:[]};if(meta.tiles){TS=meta.tiles.size;CELLS=meta.tiles.cells;CELLHU=meta.tiles.cellHu||{}}
- if(meta.wind)WIND_GRID=meta.wind;REGS=meta.regions||[];CELLREG=meta.cellReg||{};MIDON=!!meta.mid;RZ=phone()?6.5:6;
+ if(meta.wind)WIND_GRID=meta.wind;if(meta.label)$('#area').textContent=meta.label;if(meta.credits)map.attributionControl.addAttribution(meta.credits);REGS=meta.regions||[];CELLREG=meta.cellReg||{};MIDON=!!meta.mid;RZ=phone()?6.5:6;
  meta.times=nf.times;meta.nowBuilt=nf.built;D.meta=meta;setHoff();Q=[];nf.fi.forEach((f,i)=>{Q[f]=nf.q[i]});$('#built').textContent=new Date(meta.times[0].replace(' ','T')+'Z').toLocaleDateString([], {month:'short',day:'numeric'});
  // relief image
  const rb=meta.relief||[[41.85,-77.95],[43.75,-74.55]];$('#nhu').textContent=(meta.hu8||[]).length;
