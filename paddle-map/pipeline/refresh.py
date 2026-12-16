@@ -62,8 +62,13 @@ q = [[None if not np.isfinite(x) else float("%.3g" % x) for x in Q[:, j]] for j 
 gauges = {}
 try:
     sites = [g["site"] for g in json.load(open(f"{WEB}/data/gauges.json")) if str(g["site"]).isdigit()]
-    j = json.loads(get("https://waterservices.usgs.gov/nwis/iv/?format=json&parameterCd=00060&siteStatus=active&sites=" + ",".join(sites), 60))
-    for ts in j["value"]["timeSeries"]:
+    tss = []
+    for i in range(0, len(sites), 150):  # one long list overruns the URL limit, so ask in batches
+        try:
+            tss += json.loads(get("https://waterservices.usgs.gov/nwis/iv/?format=json&parameterCd=00060&siteStatus=active&sites=" + ",".join(sites[i:i + 150]), 60))["value"]["timeSeries"]
+        except Exception as e:
+            print("gauge batch skipped:", e)
+    for ts in tss:
         v = ts["values"][0]["value"]
         if v and float(v[-1]["value"]) >= 0:
             gauges[ts["sourceInfo"]["siteCode"][0]["value"]] = [round(float(v[-1]["value"]) / 35.3147, 3), v[-1]["dateTime"]]
