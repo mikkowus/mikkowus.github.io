@@ -1154,9 +1154,10 @@ function parseLatLon(t){t=t.trim();let m=t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)||
   if(!parts[1][4]&&!parts[0][4]&&lo>40)lo=-lo;return chk(la,lo)}
  return null;
  function chk(la,lo){return isFinite(la)&&isFinite(lo)&&Math.abs(la)<=90&&Math.abs(lo)<=180&&!(la===0&&lo===0)?{la,lo}:null}}
-$('#q').oninput=()=>{const q=$('#q').value.trim().toLowerCase();if(q.length<2){sugg.style.display='none';return}loadNames();
+const sk=s=>String(s).toLowerCase().replace(/\bst\.?\s+/g,'saint ').replace(/\bste\.?\s+/g,'sainte ').replace(/\bmt\.?\s+/g,'mount ').replace(/\bft\.?\s+/g,'fort ');  // St. Johns finds Saint Johns River
+$('#q').oninput=()=>{const q=sk($('#q').value.trim());if(q.length<2){sugg.style.display='none';return}loadNames();
  const pinsIdx=pins.map((p,i)=>({t:'Pin',c:'#ffffff',n:p.n||'Dropped pin',sb:'your pin',go:()=>{map.setView([p.la,p.lo],14);openPin(i)}}));
- if(!IDX)buildIndex();const res=[...IDX,...pinsIdx].filter(x=>x.n&&x.n.toLowerCase().includes(q)).sort((a,b)=>(b.n.toLowerCase().startsWith(q)-a.n.toLowerCase().startsWith(q))).slice(0,12);
+ if(!IDX)buildIndex();const res=[...IDX,...pinsIdx].filter(x=>x.n&&sk(x.n).includes(q)).sort((a,b)=>(sk(b.n).startsWith(q)-sk(a.n).startsWith(q))).slice(0,12);
  const gp=/\d/.test(q)?parseLatLon($('#q').value):null;if(gp)res.unshift({t:'GPS',c:'#e9f1ec',n:`Go to ${gp.la.toFixed(5)}, ${gp.lo.toFixed(5)}`,sb:'drop a pin here',go:()=>{map.setView([gp.la,gp.lo],Math.max(14,map.getZoom()));lastDrop=0;dropPin(L.latLng(gp.la,gp.lo))}});
  sugg.innerHTML=res.map((r,i)=>`<button data-i="${i}" role="option"><span class="ic" style="background:${r.c}">${r.t[0]}</span><span><div>${esc(r.n)}</div><div class="sb">${esc(r.t)}${r.sb?' · '+esc(r.sb):''}</div></span></button>`).join('')||'<div class="mute" style="padding:10px 12px">Nothing by that name in the mapped area yet</div>';
  sugg.style.display='block';sugg.querySelectorAll('button').forEach(b=>b.onclick=()=>{res[+b.dataset.i].go();sugg.style.display='none';$('#q').blur()})};
