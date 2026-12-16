@@ -287,7 +287,7 @@ function setRiverOp(){map.getPane('water').style.opacity=S.riverOp}
 function setReliefB(){map.getPane('relief').style.filter=S.reliefB>1.01?`brightness(${S.reliefB})`:''}
 
 // ---------- wind, Windy style: colour field for speed and moving streaks, from Open-Meteo
-const WIND_GRID={lat0:40.5,lon0:-79.8,step:0.25,nx:54,ny:31}; // must match pipeline/wind.py
+let WIND_GRID={lat0:40.5,lon0:-79.8,step:0.25,nx:54,ny:31}; // must match pipeline/wind.py (meta.json "wind" overrides, for the bigger Cloudflare map)
 const WCOL=[[0,[98,113,183]],[2,[57,97,159]],[4,[74,148,169]],[6,[77,141,123]],[8,[83,165,83]],[10,[53,159,53]],[12,[167,157,81]],[14,[159,127,58]],[16,[161,108,92]],[19,[129,58,78]],[22,[175,80,136]],[26,[117,74,147]]];
 const wcol=ms=>{let a=WCOL[0],b=WCOL[WCOL.length-1];for(let k=0;k<WCOL.length-1;k++)if(ms>=WCOL[k][0]&&ms<=WCOL[k+1][0]){a=WCOL[k];b=WCOL[k+1];break}
  const f=b[0]>a[0]?clamp((ms-a[0])/(b[0]-a[0]),0,1):1;return a[1].map((v,i)=>Math.round(v+(b[1][i]-v)*f))};
@@ -1295,7 +1295,7 @@ function bbOf(a){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(let i=0;i<a.length;i+=2){
 async function main(){
  const [meta,gj,ar,fj,nf]=await Promise.all([get('data/meta.json',2e4),get('data/gauges.json',3e4),get('data/area.geojson',1.5e5),get('data/far.json',6e5),get('data/now_far.json',3e5)]);
  D.names={r:[],l:[]};if(meta.tiles){TS=meta.tiles.size;CELLS=meta.tiles.cells;CELLHU=meta.tiles.cellHu||{}}
- REGS=meta.regions||[];CELLREG=meta.cellReg||{};MIDON=!!meta.mid;RZ=phone()?6.5:6;
+ if(meta.wind)WIND_GRID=meta.wind;REGS=meta.regions||[];CELLREG=meta.cellReg||{};MIDON=!!meta.mid;RZ=phone()?6.5:6;
  meta.times=nf.times;meta.nowBuilt=nf.built;D.meta=meta;setHoff();Q=[];nf.fi.forEach((f,i)=>{Q[f]=nf.q[i]});$('#built').textContent=new Date(meta.times[0].replace(' ','T')+'Z').toLocaleDateString([], {month:'short',day:'numeric'});
  // relief image
  const rb=meta.relief||[[41.85,-77.95],[43.75,-74.55]];$('#nhu').textContent=(meta.hu8||[]).length;
