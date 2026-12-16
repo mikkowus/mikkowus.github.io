@@ -61,17 +61,31 @@ q = [[None if not np.isfinite(x) else float("%.3g" % x) for x in Q[:, j]] for j 
 # USGS gauges (instantaneous discharge, cfs -> cms)
 gauges = {}
 try:
-    sites = [g["site"] for g in json.load(open(f"{WEB}/data/gauges.json")) if str(g["site"]).isdigit()]
-    tss = []
-    for i in range(0, len(sites), 150):  # one long list overruns the URL limit, so ask in batches
+    G = [g for g in json.load(open(f"{WEB}/data/gauges.json")) if str(g["site"]).isdigit()]
+    want = {g["site"] for g in G}
+    # Latest readings from the USGS Water Data API, asked for in 2-degree boxes around the gauges (the older
+    # waterservices.usgs.gov server often drops connections now). A box that fails is skipped.
+    boxes = sorted({(int(g["lon"] // 2) * 2, int(g["lat"] // 2) * 2) for g in G if g.get("lat") is not None})
+    def box(b):
+        out, u = [], ("https://api.waterdata.usgs.gov/ogcapi/v0/collections/latest-continuous/items?parameter_code=00060"
+                      f"&bbox={b[0]},{b[1]},{b[0] + 2},{b[1] + 2}&f=json&limit=10000&skipGeometry=true")
         try:
-            tss += json.loads(get("https://waterservices.usgs.gov/nwis/iv/?format=json&parameterCd=00060&siteStatus=active&sites=" + ",".join(sites[i:i + 150]), 60))["value"]["timeSeries"]
+            while u:
+                j = json.loads(get(u, 60))
+                out += [f["properties"] for f in j.get("features", [])]
+                u = next((l["href"] for l in j.get("links", []) if l.get("rel") == "next"), None)
         except Exception as e:
-            print("gauge batch skipped:", e)
-    for ts in tss:
-        v = ts["values"][0]["value"]
-        if v and float(v[-1]["value"]) >= 0:
-            gauges[ts["sourceInfo"]["siteCode"][0]["value"]] = [round(float(v[-1]["value"]) / 35.3147, 3), v[-1]["dateTime"]]
+            print("gauge box skipped:", b, e)
+        return out
+    with cf.ThreadPoolExecutor(4) as ex:
+        for props in ex.map(box, boxes):
+            for p in props:
+                site = p["monitoring_location_id"].split("-", 1)[1]
+                if site not in want or p["value"] in (None, ""): continue
+                v = float(p["value"]); t = dt.datetime.fromisoformat(p["time"])
+                if v < 0 or (now - t).days > 7: continue
+                if site not in gauges or t.isoformat() > gauges[site][1]:
+                    gauges[site] = [round(v / 35.3147, 3), t.isoformat()]
 except Exception as e:
     print("gauges skipped:", e)
 # Quebec: no flow forecast there. Each Quebec line's flow now = its long-term mean x the blended now/mean ratio of
