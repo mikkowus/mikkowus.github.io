@@ -230,7 +230,7 @@ let D={},P=[],N=0;           // pieces (grows as cells load; indices never chang
 let XYN=0;const lpMap=new Map();let IX={}; // coords used, river path -> piece ids sorted by distance, column index
 const TILE_Z=9;let CELLS={},TS=0.5;
 // regions: big rivers, launches, towns and flows come one region at a time once zoomed in to RZ; further out only far.json (the biggest rivers) draws
-let RZ=6.5;let REGS=[],CELLREG={};const regSt=new Map();
+let RZ=6.5;let REGS=[],CELLREG={},NREGS=[];const regSt=new Map();
 // mid-size rivers (drainage 40-150 km2) come per region from MID_Z, so smaller rivers show before the creek tiles
 const MID_Z=7.5;let MIDON=false;const midSt=new Map();let namesSt=0;const cellSt=new Map(),minorSt=new Map();let tileBusy=false,minorBusy=false,pending=null;
 let XY,OFF,BB;               // world coords, offsets, bboxes
@@ -1314,9 +1314,9 @@ function buildIndex(){
  const NM=D.names||{r:[],l:[]};
  IDX=[...NM.r.sort((a,b)=>b[6]-a[6]).map(([n,lp,w,s2,e,nn,len])=>({t:'River',c:'#2ee59d',n,sb:km(len)+' km',go:()=>{pending={t:'r',lp,name:n};map.fitBounds([[s2,w],[nn,e]],{padding:[40,40],maxZoom:13});tryPending()}})),
   ...NM.l.map(([n,la,lo,a])=>({t:'Lake',c:'#4aa3ff',n,sb:(a>=1?a.toFixed(1):a.toFixed(2))+' km²',go:()=>{pending={t:'l',name:n,la,lo,a};map.setView([la,lo],Math.max(a>20?10:a>2?11.5:13,map.getZoom()));tryPending()}})),
-  ...launches.map(l=>({t:LTY[l.ty].l,c:l.fa?'#8ecae6':'#00f5d4',n:l.n,sb:l.w,go:()=>{map.setView([l.la,l.lo],14);openLaunch(l)}})),
-  ...towns.filter(t=>t.c!=='hamlet').map(t=>({t:'Town',c:'#e9f1ec',n:t.n,sb:t.c,go:()=>map.setView([t.la,t.lo],12)})),
-  ...towns.filter(t=>t.c==='hamlet').map(t=>({t:'Town',c:'#c9d4ce',n:t.n,sb:'hamlet',go:()=>map.setView([t.la,t.lo],13)}))];
+  ...(NM.p?NM.p.map(mkLaunch):launches).map(l=>({t:LTY[l.ty].l,c:l.fa?'#8ecae6':'#00f5d4',n:l.n,sb:l.w,go:()=>{map.setView([l.la,l.lo],14);openLaunch(launches.find(x=>x.la===l.la&&x.lo===l.lo&&x.n===l.n)||l)}})),
+  ...(NM.t?NM.t.map(t=>({la:t[0],lo:t[1],n:t[2],c:t[3]})):towns).filter(t=>t.c!=='hamlet').map(t=>({t:'Town',c:'#e9f1ec',n:t.n,sb:t.c,go:()=>map.setView([t.la,t.lo],12)})),
+  ...(NM.t?NM.t.map(t=>({la:t[0],lo:t[1],n:t[2],c:t[3]})):towns).filter(t=>t.c==='hamlet').map(t=>({t:'Town',c:'#c9d4ce',n:t.n,sb:'hamlet',go:()=>map.setView([t.la,t.lo],13)}))];
 }
 function tryPending(){if(!pending)return;const q=pending;
  if(q.t==='r'){let best=null;for(const s of D.stretches)if(s.lp===q.lp&&s.name===q.name&&(!best||s.len>best.len))best=s;if(best){pending=null;openStretch(best.k)}}
@@ -1404,32 +1404,34 @@ const TCR={city:0,town:1,village:2,hamlet:3};
 const mkTown=t=>TCR[t[4]]!=null?{la:t[0],lo:t[1],x:wx(t[1]),y:wy(t[0]),n:t[2],c:t[4],p:t[5]}:null;
 const setGfac=()=>{gfac=gauges.map(g=>g.qobs!=null&&g.qmodel>0?clamp(g.qobs/g.qmodel,0.25,4):0)};
 async function loadRegions(){const ks=regWanted();if(!ks.length)return false;ks.forEach(k=>regSt.set(k,1));hint();
- const res=await Promise.all(ks.map(k=>Promise.all([getJ('data/r/'+REGS[k].id+'.json'),getJ('data/r/now_'+REGS[k].id+'.json')]).catch(()=>null)));
+ const res=await Promise.all(ks.map(k=>{const d=REGS[k].c?'data/c/':'data/r/';return Promise.all([getJ(d+REGS[k].id+'.json'),getJ(d+'now_'+REGS[k].id+'.json')]).catch(()=>null)}));
  let bad=0,got=0;
  res.forEach((j,n)=>{const k=ks[n],R=REGS[k];if(!j){regSt.delete(k);bad++;return}const [g,nw]=j;got++;
-  nw.q.forEach((q,i)=>{Q[nw.fi0+i]=q});
+  const fset=nw.fi?new Set(nw.fi):null;if(fset)nw.fi.forEach((f,i)=>{Q[f]=nw.q[i]});else nw.q.forEach((q,i)=>{Q[nw.fi0+i]=q});
   addPieces(g.rows);addLakes(g.lakes||[]);
   for(const o of g.obst||[])obst.push({x:wx(o[1]),y:wy(o[0]),la:o[0],t:o[2],n:o[3],lp:o[4],pos:o[5]});
   for(const l of g.launches||[])launches.push(mkLaunch(l));
   for(const t of g.towns||[]){const m=mkTown(t);if(m)towns.push(m)}
   roads.major.push(...decRoads(g.roads||[]));
-  for(const gg of gauges){if(gg.fi<R.fi0||gg.fi>=R.fi1)continue;const r=Q[gg.fi];gg.qmodel=r&&r[0]!=null?r[0]*(gg.sc||1):null;
+  for(const gg of gauges){if(fset?!fset.has(gg.fi):gg.fi<R.fi0||gg.fi>=R.fi1)continue;const r=Q[gg.fi];gg.qmodel=r&&r[0]!=null?r[0]*(gg.sc||1):null;
    const o=nw.gauges&&nw.gauges[gg.site];if(o&&gg.qobs==null){gg.qobs=o[0];gg.tobs=o[1]}}
-  if(R.id==='qc')qSt=2;regSt.set(k,2)});
+  if(R.id==='qc'||R.qc)qSt=2;regSt.set(k,2)});
  if(got){towns.sort((a,b)=>TCR[a.c]-TCR[b.c]||b.p-a.p);setGfac();afterIngest();IDX=null;addMarkers();syncLayers()}
  if(bad)toast("Some river data didn't load. Move the map to try again.");
  hint();return got>0}
 // river and lake names for search: every region's list, fetched the first time someone types in search
 async function loadNames(){if(namesSt)return;namesSt=1;
- const res=await Promise.all(REGS.map(R=>getJ('data/r/names_'+R.id+'.json').catch(()=>null)));
+ const res=await Promise.all(NREGS.map(R=>getJ('data/r/names_'+R.id+'.json').catch(()=>null)));
  if(res.some(j=>!j))namesSt=0;
- const NM={r:[],l:[]};for(const j of res)if(j){NM.r.push(...j.r);NM.l.push(...j.l)}
+ const NM={r:[],l:[]};for(const j of res)if(j){NM.r.push(...j.r);NM.l.push(...j.l);if(j.t)(NM.t=NM.t||[]).push(...j.t);if(j.p)(NM.p=NM.p||[]).push(...j.p)}
  D.names=NM;buildIndex();if($('#q').value.trim().length>=2)$('#q').oninput()}
 function midWanted(){if(!MIDON||map.getZoom()<MID_Z)return [];const b=map.getBounds().pad(0.25),out=[];
  for(let cx=Math.floor(b.getWest()/TS);cx<=Math.floor(b.getEast()/TS);cx++)for(let cy=Math.floor(b.getSouth()/TS);cy<=Math.floor(b.getNorth()/TS);cy++){const k=CELLREG[cx+'_'+cy];if(k!=null&&regSt.get(k)===2&&!midSt.has(k)&&!out.includes(k))out.push(k)}
  return out}
-async function loadMid(){const ks=midWanted();if(!ks.length)return false;ks.forEach(k=>midSt.set(k,1));hint();
- const res=await Promise.all(ks.map(k=>getJ('data/r/mid_'+REGS[k].id+'.json').catch(()=>null)));let got=0;
+async function loadMid(){let ks=midWanted();if(!ks.length)return false;
+ // chunks with no smaller rivers have no mid file
+ ks=ks.filter(k=>{if(REGS[k].c&&!REGS[k].mid){midSt.set(k,2);return false}return true});if(!ks.length)return true;ks.forEach(k=>midSt.set(k,1));hint();
+ const res=await Promise.all(ks.map(k=>getJ((REGS[k].c?'data/c/mid_':'data/r/mid_')+REGS[k].id+'.json').catch(()=>null)));let got=0;
  res.forEach((j,n)=>{const k=ks[n];if(!j){midSt.delete(k);return}addPieces(j.rows);midSt.set(k,2);got++});
  if(got)afterIngest();if(res.some(j=>!j))toast("Some river data didn't load. Move the map to try again.");hint();return got>0}
 async function loadView(){if(!N)return;if(await loadRegions())return loadView();if(await loadMid())return loadView();if(tileBusy||map.getZoom()<TILE_Z){hint();return}
@@ -1483,7 +1485,7 @@ function bbOf(a){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(let i=0;i<a.length;i+=2){
 async function main(){
  const [meta,gj,ar,fj,nf]=await Promise.all([get('data/meta.json',2e4),get('data/gauges.json',3e4),get('data/area.geojson',1.5e5),get('data/far.json',6e5),get('data/now_far.json',3e5)]);
  D.names={r:[],l:[]};if(meta.tiles){TS=meta.tiles.size;CELLS=meta.tiles.cells;CELLHU=meta.tiles.cellHu||{}}
- if(meta.wind)WIND_GRID=meta.wind;if(meta.label)$('#area').textContent=meta.label;if(meta.credits)map.attributionControl.addAttribution(meta.credits);REGS=meta.regions||[];CELLREG=meta.cellReg||{};MIDON=!!meta.mid;RZ=phone()?6.5:6;
+ if(meta.wind)WIND_GRID=meta.wind;if(meta.label)$('#area').textContent=meta.label;if(meta.credits)map.attributionControl.addAttribution(meta.credits);NREGS=meta.regions||[];if(meta.chunks){REGS=meta.chunks.map(c=>Object.assign({c:1},c));CELLREG=meta.cellChunk||{}}else{REGS=NREGS;CELLREG=meta.cellReg||{}}MIDON=!!meta.mid;RZ=phone()?6.5:6;
  meta.times=nf.times;meta.nowBuilt=nf.built;D.meta=meta;setHoff();Q=[];nf.fi.forEach((f,i)=>{Q[f]=nf.q[i]});$('#built').textContent=new Date(meta.times[0].replace(' ','T')+'Z').toLocaleDateString([], {month:'short',day:'numeric'});
  // relief image
  const rb=meta.relief||[[41.85,-77.95],[43.75,-74.55]];$('#nhu').textContent=(meta.hu8||[]).length;

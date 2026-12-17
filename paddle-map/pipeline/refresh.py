@@ -132,9 +132,14 @@ if os.path.exists(QX):
 out = {"times": times, "built": now.strftime("%Y-%m-%d %H:%M UTC"), "source": [ana, f"medium_range t{mr[1]}z {mr[0]}"], "q": q, "gauges": gauges}
 meta = json.load(open(f"{WEB}/data/meta.json"))
 if meta.get("regions"):
-    # the page loads flows one region at a time (data/r/now_{id}.json) plus the biggest rivers (data/now_far.json)
+    # the page loads flows one chunk (or, in older data, one region) at a time plus the biggest rivers (data/now_far.json)
     blank = [None] * len(times); site_fi = {g["site"]: g["fi"] for g in json.load(open(f"{WEB}/data/gauges.json"))}
-    for rg in meta["regions"]:
+    for ch in meta.get("chunks") or []:
+        # 1-degree chunks (data/c/now_{id}.json): each file keeps its own list of flowline ids
+        fn = f"{WEB}/data/c/now_{ch['id']}.json"; fl = json.load(open(fn))["fi"]; fs = set(fl)
+        json.dump({"times": out["times"], "built": out["built"], "fi": fl, "q": [q[f] if f < len(q) else blank for f in fl],
+                   "gauges": {s: v for s, v in gauges.items() if site_fi.get(s, -1) in fs}}, open(fn, "w"), separators=(",", ":"))
+    for rg in ([] if meta.get("chunks") else meta["regions"]):
         qq = q[rg["fi0"]:rg["fi1"]]; qq += [blank] * (rg["fi1"] - rg["fi0"] - len(qq))
         gs = {s: v for s, v in gauges.items() if rg["fi0"] <= site_fi.get(s, -1) < rg["fi1"]}
         json.dump({"times": out["times"], "built": out["built"], "fi0": rg["fi0"], "q": qq, "gauges": gs},

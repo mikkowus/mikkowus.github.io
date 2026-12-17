@@ -35,7 +35,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add paddle-map/data/now_far.json paddle-map/data/r/now_*.json paddle-map/data/wind.json
+          git add paddle-map/data/now_far.json paddle-map/data/r/now_*.json paddle-map/data/c/now_*.json paddle-map/data/wind.json
           if git diff --cached --quiet; then
             echo "No changes."
             exit 0
