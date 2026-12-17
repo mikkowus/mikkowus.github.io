@@ -20,7 +20,15 @@ LON_RANGE = (-80.5, -68.0)
 
 
 def main():
-    data = json.loads(GEOJSON_PATH.read_text(encoding='utf-8'))
+    if not GEOJSON_PATH.is_file():
+        print(f'ERROR: {GEOJSON_PATH.relative_to(REPO_ROOT)} not found at the repo root '
+              f'({REPO_ROOT}). Nothing to validate.')
+        raise SystemExit(1)
+    try:
+        data = json.loads(GEOJSON_PATH.read_text(encoding='utf-8'))
+    except json.JSONDecodeError as e:
+        print(f'ERROR: {GEOJSON_PATH.name} is not valid JSON: {e}')
+        raise SystemExit(1)
     errors = []
     seen_ids = set()
 
