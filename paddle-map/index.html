@@ -94,6 +94,7 @@ select,input[type=text],input[type=date],input[type=number],textarea{background:
 @media (max-width:760px){#windkey{top:12px;bottom:auto;right:12px}}
 .locbtn{width:34px;height:34px;display:flex;align-items:center;justify-content:center;background:#fff;border:0;border-radius:4px;cursor:pointer}.locbtn[aria-busy=true]{opacity:.6}
 .lyrwrap{position:relative}.lyrpop{position:absolute;left:44px;top:0;width:250px;background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:8px 10px;box-shadow:0 4px 18px #0008;font:14px/1.3 Barlow,sans-serif;z-index:1000}.lyrpop[hidden]{display:none}.lyrpop h4{margin:0 0 6px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;opacity:.75}.lyrpop label{display:flex;align-items:center;gap:8px;min-height:34px;cursor:pointer}.lyrpop input{width:18px;height:18px;margin:0}.lyrpop .dot{display:inline-block;width:11px;height:11px;border-radius:50%;flex:none}.lyrpop .sep{border-top:1px solid var(--line);margin:6px 0 2px}.lyrpop .mute{font-size:12px;opacity:.7;margin:2px 0 0}
+.rflag{background:none;border:0}
 .dpin{background:none;border:0}.dpin svg{filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
 .types{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.ty{border:1px solid var(--line);background:#14201c;border-radius:20px;padding:6px 11px;font-size:13.5px;cursor:pointer}.ty.on{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c);color:var(--c)}
 .spot{background:#1a2823;border:1px solid var(--line);border-radius:10px;padding:10px;margin:10px 0}.spot .row{display:flex;justify-content:space-between;gap:8px;align-items:center;margin:4px 0}.spot .row span{color:var(--mute);font-size:13px}.spot code{font:500 14px/1.3 ui-monospace,monospace}
@@ -201,7 +202,7 @@ function loadPortages(){if(PORT||portTry>Date.now())return;portTry=Date.now()+60
 const wy=la=>{const s=Math.sin(la*Math.PI/180);return (0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*256};
 
 // ---------- settings
-const S=Object.assign({minD:15,okD:30,goodD:50.8,gauge:true,showRoads:true,showLaunch:true,showHand:true,showFish:true,showPins:true,showGauges:true,farPins:false,small:true,blend:true,base:'terrain',nysYear:'Latest',riverOp:1,lakeOp:1,reliefB:1.8,wind:false},store.get('settings',{}));
+const S=Object.assign({minD:15,okD:30,goodD:50.8,gauge:true,showRoads:true,showLaunch:true,showHand:true,showFish:true,showPins:true,showGauges:true,farPins:false,small:true,blend:true,base:'terrain',nysYear:'Latest',riverOp:1,lakeOp:1,reliefB:1.8,wind:false,showRaces:true},store.get('settings',{}));
 // Dec 15: new defaults for everyone once: light terrain background and 20 in for green (was relief and 2 ft)
 if((S.sv||0)<2){if(S.base==='relief')S.base='terrain';if(Math.abs(S.goodD-60)<0.5)S.goodD=50.8;S.sv=2;store.set('settings',S)}
 if(!(S.okD>S.minD&&S.okD<S.goodD))S.okD=Math.min(Math.max(30,S.minD+5),S.goodD-5);
@@ -364,7 +365,7 @@ const Locate=L.Control.extend({options:{position:'topleft'},onAdd(){const d=L.Do
  L.DomEvent.disableClickPropagation(d);d.querySelector('button').onclick=()=>locateMe(true).catch(()=>{});return d}});
 new Locate().addTo(map);
 // layers button: quick on/off for each kind of pin, the same settings as the boxes under Show
-const LYR=[['showLaunch','Boat ramps','background:#00f5d4;border:2px solid #04201b'],['showHand','Hand launches (zoom 9+)','background:#04201b;border:2px solid #00f5d4'],['showFish','Fishing access (zoom 10+)','background:#8ecae6;border:2px solid #0b2533'],['showGauges','Gauges','background:#e9f1ec;border:2px solid #000'],['showPins','My pins','background:#fff;border:2px solid #1a1200']];
+const LYR=[['showLaunch','Boat ramps','background:#00f5d4;border:2px solid #04201b'],['showHand','Hand launches (zoom 9+)','background:#04201b;border:2px solid #00f5d4'],['showFish','Fishing access (zoom 10+)','background:#8ecae6;border:2px solid #0b2533'],['showGauges','Gauges','background:#e9f1ec;border:2px solid #000'],['showPins','My pins','background:#fff;border:2px solid #1a1200'],['showRaces','Canoe races','background:#ff4fd8;border:2px solid #05100c;border-radius:2px']];
 function lyrHtml(){return '<h4>Pins on the map</h4>'+LYR.map(([k,l,st])=>`<label><input type="checkbox" data-k="${k}" ${S[k]?'checked':''}><span class="dot" style="${st}"></span>${l}</label>`).join('')+
  `<div class="sep"></div><label><input type="checkbox" data-k="farPins" ${S.farPins?'checked':''}>Also show them zoomed all the way out</label><div class="mute">Below zoom ${FAR_Z} the map shows only the water unless this is ticked.</div>`}
 const Layers=L.Control.extend({options:{position:'topleft'},onAdd(){const d=L.DomUtil.create('div','leaflet-bar lyrwrap');
@@ -661,7 +662,7 @@ function drawLaunches(){gLaunch.clearLayers();gHand.clearLayers();gFish.clearLay
  for(const [g,a] of by)addAll(g,a)}
 function drawPins(){gPins.clearLayers();pins.forEach((p,i)=>{L.circleMarker([p.la,p.lo],{renderer:ptsR,bubblingMouseEvents:false,interactive:pinOn(),radius:pr(5),color:'#1a1200',weight:1.5,fillColor:'#ffffff',fillOpacity:1}).bindTooltip(esc(p.n||'Dropped pin')).on('click',()=>openPin(i)).addTo(gPins)})}
 function drawReports(){gReports.clearLayers();for(const r of reports){L.circleMarker([r.la,r.lo],{renderer:ptsR,bubblingMouseEvents:false,interactive:pinOn(),radius:pr(7),color:'#fff',weight:2,fillColor:RATE[r.rate]?.c||'#999',fillOpacity:1}).bindTooltip('Your report · '+esc(r.date)).on('click',()=>{const i=nearestPiece(r.la,r.lo,30);if(i!=null)openStretch(P[i].st,i)}).addTo(gReports)}}
-function syncLayers(){const z=map.getZoom(),near=S.farPins||z>=FAR_Z;[[gLaunch,near&&(S.showLaunch||S.showHand&&z>=LTY.hand.z)],[gFish,near&&S.showFish&&z>=LTY.fish.z],[gPins,near&&S.showPins],[gGauge,near&&S.showGauges],[gReports,near],[gSpots,near]].forEach(([g,on])=>on?g.addTo(map):g.remove())}
+function syncLayers(){const z=map.getZoom(),near=S.farPins||z>=FAR_Z;[[gLaunch,near&&(S.showLaunch||S.showHand&&z>=LTY.hand.z)],[gFish,near&&S.showFish&&z>=LTY.fish.z],[gPins,near&&S.showPins],[gGauge,near&&S.showGauges],[gReports,near],[gSpots,near]].forEach(([g,on])=>on?g.addTo(map):g.remove());if(typeof syncRaces==='function')syncRaces()}
 const title=s=>String(s||'').toLowerCase().replace(/\b(\w)/g,c=>c.toUpperCase()).replace(/\bNy\b/,'NY').replace(/\bAbv\b/,'above').replace(/\bBl\b/,'below').replace(/\bNr\b/,'near');
 
 // ---------- panel
@@ -678,7 +679,8 @@ function totals(inViewOnly){const v=view();let g=0,s=0,b=0,h=0,c=0;
  return {g:g*.25,s:s*.25,b:b*.25,h:h*.25,c:c*.25}}
 function renderNow(){
  const t=totals(true);
- return `<h2>${t.g>t.b?'Plenty of water in view':'Most small streams in view are too shallow'}</h2>
+ return `<div class="btns"><button class="btn pri" id="bbest">Best spot this weekend</button>${RACES.length?`<button class="btn" id="braces">Canoe races · ${RACES.length}</button>`:''}<button class="btn" id="blink">Copy link to this view</button></div>
+ <h2>${t.g>t.b?'Plenty of water in view':'Most small streams in view are too shallow'}</h2>
  <div class="mute">Estimated depth at the shallow spots (riffles), for your boat. Click any river for its stretch.</div>
  <div class="stats">
   <div style="--c:var(--deep)"><b>${km(t.g)} km</b><span>${fmtD(S.okD)} or more</span></div>
@@ -780,7 +782,7 @@ function renderMine(){
  <div class="mute">Long-press the map (right-click on a laptop) to drop a pin, then mark it as danger, launch, portage and so on.</div>
  <div class="list">${spots.slice().reverse().map(o=>{const t=SPT[o.type]||SPT.note;return `<button class="it" data-spot="${o.id}"><div class="n"><span>${esc(o.n||t.l)}</span><em style="color:${t.c}">${esc(t.l)}</em></div><div class="t">${esc(o.date||'')} · ${o.la.toFixed(4)}, ${o.lo.toFixed(4)}${o.note?' · '+esc(o.note):''}</div></button>`}).join('')}</div>
  <h3>Garmin tracks · ${tracks.length}</h3>
- <div class="mute">Load GPX files (your fenix-vault app exports them). Each track is matched to the rivers it followed.</div>
+ <div class="mute">Load GPX files (your fenix-vault app exports them), or drop one on the map. Each track is matched to the rivers it followed, and the map asks how the depth was.</div>
  <div class="btns"><button class="btn pri" id="bgpx">Load GPX</button></div>
  <div class="list">${tracks.map((t,i)=>`<button class="it" data-tr="${i}"><div class="n"><span>${esc(t.name)}</span><em>${km(t.km)} km</em></div><div class="t">${esc(t.date||'')} · ${t.onRiver!=null?km(t.onRiver)+' km on mapped rivers':''}</div></button>`).join('')}</div>
  <h3>Trip reports · ${reports.length}</h3>
@@ -1056,7 +1058,8 @@ function openLake(k){sel=null;redraw();const c=map.getCenter();
 function bind(){
  body.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{const s=D.stretches[+b.dataset.st];const pc=b.dataset.pc!=null?+b.dataset.pc:null;fitStretch(s);openStretch(s.k,pc)});
  body.querySelectorAll('[data-spot]').forEach(b=>b.onclick=()=>{const o=spots.find(x=>x.id===b.dataset.spot);if(!o)return;map.setView([o.la,o.lo],Math.max(map.getZoom(),14));openSaved(o.id)});
- body.querySelectorAll('[data-tr]').forEach(b=>b.onclick=()=>{const t=tracks[+b.dataset.tr];t.show=true;map.fitBounds(L.latLngBounds(t.c),{padding:[40,40]});redraw()});
+ body.querySelectorAll('[data-tr]').forEach(b=>b.onclick=()=>{const t=tracks[+b.dataset.tr];t.show=true;map.fitBounds(L.latLngBounds(t.c),{padding:[40,40]});redraw();openTrip(t.id)});
+ onId('bbest','onclick',()=>bestSpot(6));onId('braces','onclick',openRaceList);onId('blink','onclick',linkHere);
  body.querySelectorAll('[data-mk]').forEach(b=>b.onclick=()=>{const key=b.dataset.mk,m=marks[key]||{},s=D.stretches.find(x=>x.key===key);
   if(s){fitStretch(s);openStretch(s.k);return}const i=key.indexOf('|');if(m.la!=null){pending={t:'r',lp:+key.slice(0,i),name:key.slice(i+1)};map.setView([m.la,m.lo],12)}else toast('Zoom to that river to load it')});
  body.querySelectorAll('[data-rep]').forEach(b=>b.onclick=()=>{const r=reports.find(x=>x.id===b.dataset.rep);if(!r)return;map.setView([r.la,r.lo],Math.max(map.getZoom(),13));const i=nearestPiece(r.la,r.lo,30);if(i!=null)openStretch(P[i].st,i)});
@@ -1110,16 +1113,181 @@ $('#fpins').onchange=async e=>{const f=e.target.files[0];if(!f)return;const rows
  const out=[];for(const r of rows){const la=parseFloat(r[ia]),lo=parseFloat(r[io]);if(isFinite(la)&&isFinite(lo)&&Math.abs(la)<=90&&Math.abs(lo)<=180)out.push({n:(r[inm]||'').trim().slice(0,120),la:+la.toFixed(5),lo:+lo.toFixed(5)})}
  pins.length=0;pins.push(...out);store.set('pins',pins);S.showPins=true;saveS();drawPins();syncLayers();render();toast(out.length+' pins loaded into this browser');e.target.value=''};
 const hav=(a,b)=>{const R=6371,dl=(b[0]-a[0])*Math.PI/180,dn=(b[1]-a[1])*Math.PI/180,x=Math.sin(dl/2)**2+Math.cos(a[0]*Math.PI/180)*Math.cos(b[0]*Math.PI/180)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
-$('#fgpx').onchange=async e=>{for(const f of e.target.files){try{
- const x=new DOMParser().parseFromString(await f.text(),'application/xml');const pts=[...x.getElementsByTagName('trkpt')];if(!pts.length){toast(f.name+' has no track');continue}
- const c=[];let dist=0,last=null,t0=null;for(const p of pts){const la=+p.getAttribute('lat'),lo=+p.getAttribute('lon');if(!isFinite(la)||!isFinite(lo))continue;
-  if(!t0){const tm=p.getElementsByTagName('time')[0];if(tm)t0=tm.textContent}
-  if(!last||hav(last,[la,lo])>0.02){if(last)dist+=hav(last,[la,lo]);c.push([+la.toFixed(5),+lo.toFixed(5)]);last=[la,lo]}}
- const nm=(x.getElementsByTagName('name')[0]?.textContent||f.name).slice(0,80);
- const hits=new Set();for(const p of c){const i=nearestPiece(p[0],p[1],25);if(i!=null)hits.add(i)}
- const t={id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),name:nm,date:t0?t0.slice(0,10):'',start:t0,c,km:dist,onRiver:hits.size*0.25,pieces:[...hits].map(i=>P[i].fid+':'+P[i].pos),show:true};
- tracks.push(t);if(!store.set('tracks',tracks)){tracks.pop()}else{map.fitBounds(L.latLngBounds(c),{padding:[40,40]});toast(`${nm}: ${km(dist)} km, ${km(t.onRiver)} km on mapped rivers`)}
- }catch(err){toast('Could not read '+f.name)}}e.target.value='';redraw();setTab('mine')};
+
+
+const onId=(id,ev,fn)=>{const e=document.getElementById(id);if(e)e[ev]=fn};
+const MONF=['January','February','March','April','May','June','July','August','September','October','November','December'];
+// ---------- canoe races (data/races.json, made by pipeline/build/races.py from each race's own page and the NYPRA and NECKRA calendars)
+map.createPane('race').style.zIndex=440;
+const gRaces=L.layerGroup(),gRaceM=L.layerGroup();let RACES=[];const RACE_C='#ff4fd8',RACE_Z=6.5;
+const raceIcon=t=>L.divIcon({className:'rflag',iconSize:[22,26],iconAnchor:[4,24],html:`<svg viewBox="0 0 22 26" width="22" height="26" aria-hidden="true"><path d="M4 25V2" stroke="#05100c" stroke-width="2.4"/><path d="M4 3h14l-3.5 4.5L18 12H4z" fill="${t==='finish'?'#fff':RACE_C}" stroke="#05100c" stroke-width="1.4"/>${t==='finish'?'<path d="M4 3h4.7v4.5H4zM13.3 3H18l-1.7 2.2-1.2 2.3h-1.8zM8.7 7.5h4.6V12H8.7z" fill="#05100c"/>':''}</svg>`});
+const raceDay=r=>{const d=new Date(r.start+'T12:00');return d.toLocaleDateString([], {month:'short',day:'numeric'})};
+const racePast=r=>(r.end||r.start)<today();
+function drawRaces(){gRaces.clearLayers();gRaceM.clearLayers();
+ for(const r of RACES){const open=()=>openRace(r);
+  for(const st of r.stages)for(const lg of st.legs){const dash=lg.t==='w'?null:'6 7';
+   L.polyline(lg.c,{pane:'race',color:'#05100c',weight:7,opacity:.85,bubblingMouseEvents:false,smoothFactor:1.5}).onId('click',open).addTo(gRaces);
+   L.polyline(lg.c,{pane:'race',color:RACE_C,weight:3.6,dashArray:dash,opacity:1,bubblingMouseEvents:false,smoothFactor:1.5}).bindTooltip(esc(r.name)+' · '+esc(raceDay(r))).onId('click',open).addTo(gRaces)}
+  const seen=new Set();for(const p of r.pts){const k=p.la.toFixed(3)+','+p.lo.toFixed(3);if(seen.has(k)||p.t==='carry')continue;seen.add(k);
+   L.marker([p.la,p.lo],{icon:raceIcon(p.t),pane:'pts',keyboard:false}).bindTooltip(esc(r.name)+' · '+esc(raceDay(r))+(p.t==='finish'?' · finish':'')).onId('click',open).addTo(gRaceM)}}}
+function syncRaces(){const on=S.showRaces&&RACES.length;on?gRaces.addTo(map):gRaces.remove();on&&map.getZoom()>=RACE_Z?gRaceM.addTo(map):gRaceM.remove()}
+map.onId('zoomend',syncRaces);
+async function loadRaces(){try{const r=await fetch('data/races.json');if(!r.ok)return;const j=await r.json();RACES=j.races||[];RACES.built=j.built;drawRaces();syncRaces();if(!detail&&tab==='now')render()}catch(e){}}
+function raceBounds(r){const ll=[];for(const st of r.stages)for(const lg of st.legs)ll.push(...lg.c);for(const p of r.pts)ll.push([p.la,p.lo]);return L.latLngBounds(ll)}
+function fitRace(r){const b=raceBounds(r);if(b.getNorthEast().equals(b.getSouthWest()))map.setView(b.getCenter(),Math.max(map.getZoom(),12));else map.fitBounds(b,{padding:[50,50],maxZoom:13})}
+function openRace(r){sel=null;redraw();if(!S.showRaces){S.showRaces=true;saveS();syncRaces()}
+ const lines=r.stages.some(s=>s.legs.length),past=racePast(r);
+ detail=()=>`<button class="back" id="bback">‹ Back</button><div class="kick">Canoe race${r.kind?' · '+esc(r.kind):''}</div><h2>${esc(r.name)}</h2>
+ <div class="facts"><div><span>When</span><b>${esc(r.when)}</b></div>${r.dist?`<div><span>Distance</span><b>${esc(r.dist)}</b></div>`:''}${r.waters?`<div><span>Water</span><b>${esc(r.waters)}</b></div>`:''}</div>
+ <div class="mute">${r.confirmed?"Date confirmed on the race's own page.":past?"That was the 2026 race. The next date isn't posted yet, so check the race page before you plan around it.":"Date from the race calendar. Check the race page before you plan around it."}</div>
+ ${r.note?`<p>${esc(r.note)}</p>`:''}
+ ${lines?`<div class="list">${r.stages.map((s,i)=>`<button class="it" data-rst="${i}"><div class="n"><span>${esc(s.label)}</span><em>${s.km?km(s.km)+' km on the map':''}</em></div></button>`).join('')}</div>
+ <div class="mute">The pink line follows the map's own river line between the start and finish the race lists, so it is close but not the exact race line. Dashed parts cross a lake or a carry.</div>`:
+ `<div class="mute">${r.stages.length?'Only the day starts and finishes are marked, because the course crosses lakes.':'Only the start area is marked: the course is a loop or out and back, or the race doesn\'t publish its line.'}</div>`}
+ <div class="btns"><a class="btn pri" href="${esc(r.url)}" target="_blank" rel="noopener">Race page</a>${r.src&&r.src!==r.url?`<a class="btn" href="${esc(r.src)}" target="_blank" rel="noopener">Calendar listing</a>`:''}</div>
+ <div class="btns"><button class="btn" id="rfit">Show the course</button><button class="btn" id="rall">All races</button><button class="btn" id="rlink">Copy link</button></div>`;
+ detail.race=r;detail.form=()=>{onId('rfit','onclick',()=>fitRace(r));onId('rall','onclick',openRaceList);onId('rlink','onclick',()=>copyLink({race:r.id}));
+  body.querySelectorAll('[data-rst]').forEach(b=>b.onclick=()=>{const s=r.stages[+b.dataset.rst];const ll=s.legs.flatMap(l=>l.c);if(ll.length)map.fitBounds(L.latLngBounds(ll),{padding:[50,50],maxZoom:13})})};
+ render();openSheet()}
+function openRaceList(){sel=null;redraw();if(!S.showRaces){S.showRaces=true;saveS();syncRaces()}
+ const md=r=>r.start.slice(5),list=RACES.slice().sort((a,b)=>md(a).localeCompare(md(b))||a.name.localeCompare(b.name));
+ const mon=[...new Set(list.map(r=>+r.start.slice(5,7)))];
+ detail=()=>`<button class="back" id="bback">‹ Back</button><h2>Canoe and kayak races · ${RACES.length}</h2>
+ <div class="mute">Marathon and downriver races on this map, in calendar order. Most 2027 dates aren't posted yet, so these are the 2026 dates unless a race says otherwise. Tap one for its course and its page.</div>
+ <label class="ck"><input type="checkbox" id="crace" ${S.showRaces?'checked':''}>Show races on the map (pink lines and flags)</label>
+ ${mon.map(m=>`<h3>${MONF[m-1]}</h3><div class="list">${list.filter(r=>+r.start.slice(5,7)===m).map(r=>`<button class="it" data-race="${esc(r.id)}"><div class="n"><span>${esc(r.name)}</span><em>${esc(raceDay(r))}${r.confirmed?'':racePast(r)?' (2026)':''}</em></div><div class="t">${esc(r.waters||'')}${r.dist?' · '+esc(r.dist):''}</div></button>`).join('')}</div>`).join('')}`;
+ detail.form=()=>{body.querySelectorAll('[data-race]').forEach(b=>b.onclick=()=>{const r=RACES.find(x=>x.id===b.dataset.race);fitRace(r);openRace(r)});
+  onId('crace','onchange',e=>{S.showRaces=e.target.checked;saveS();syncRaces()})};
+ render();openSheet()}
+
+// ---------- links that open the map at a place, a gauge or a race: ?lat=42.6&lon=-76.18&z=12, ?gauge=01234567, ?race=classique
+function copyLink(o){const u=new URL(location.href.split('?')[0].split('#')[0]);for(const [k,v] of Object.entries(o))u.searchParams.set(k,v);
+ const s=u.toString();(navigator.clipboard?navigator.clipboard.writeText(s):Promise.reject()).then(()=>toast('Link copied'),()=>{prompt('Copy this link',s)})}
+function linkHere(){const c=map.getCenter();copyLink({lat:c.lat.toFixed(5),lon:c.lng.toFixed(5),z:Math.round(map.getZoom())})}
+const URLP=new URLSearchParams(location.search);
+function gaugeBySite(id){id=String(id||'').trim().toUpperCase().replace(/^USGS-/,'');return gauges.findIndex(g=>String(g.site).toUpperCase()===id||String(g.cehq||'').toUpperCase()===id)}
+function linkView(){const la=parseFloat(URLP.get('lat')),lo=parseFloat(URLP.get('lon')),z=parseFloat(URLP.get('z'));
+ if(isFinite(la)&&isFinite(lo))return [la,lo,isFinite(z)?Math.min(Math.max(z,5),18):13];
+ if(URLP.has('gauge')){const gi=gaugeBySite(URLP.get('gauge'));if(gi>=0)return [gauges[gi].lat,gauges[gi].lon,12]}return null}
+async function linkOpen(){
+ if(URLP.has('gauge')){const gi=gaugeBySite(URLP.get('gauge'));if(gi>=0)openGauge(gi);else toast("That gauge isn't on this map")}
+ else if(URLP.has('race')){await loadRaces.p;const r=RACES.find(x=>x.id===URLP.get('race'));if(r){fitRace(r);openRace(r)}}
+ else if(URLP.get('open')==='races'){await loadRaces.p;openRaceList()}}
+
+// ---------- best spot this weekend: ranks named stretches near you (or Cortland) for a forecast day
+const HOME={la:42.6012,lo:-76.1805,n:'Cortland'};
+function dayStep(dow){const now=new Date(),d=new Date(now),add=(dow-now.getDay()+7)%7;d.setDate(now.getDate()+add);d.setHours(13,0,0,0);
+ let best=0,bd=1e18;D.meta.times.forEach((t,i)=>{const x=Math.abs(Date.parse(t.replace(' ','T')+'Z')-d);if(x<bd){bd=x;best=i}});return {i:best,d,ok:bd<14*3600e3}}
+const waitLoad=async(ms=25e3)=>{const t0=Date.now();await new Promise(r=>setTimeout(r,400));
+ while(Date.now()-t0<ms&&([...regSt.values()].includes(1)||[...midSt.values()].includes(1)||tileBusy))await new Promise(r=>setTimeout(r,300))};
+let BEST={dow:6,res:null,busy:false,home:null};
+async function bestSpot(dow){if(BEST.busy)return;BEST.busy=true;BEST.dow=dow;const home=ME&&hav([ME.la,ME.lo],[HOME.la,HOME.lo])<400?{la:ME.la,lo:ME.lo,n:'you'}:HOME;BEST.home=home;
+ detail=()=>`<button class="back" id="bback">‹ Back</button><h2>Finding the best spot near ${esc(home.n)}…</h2><div class="mute">Loading the rivers within about 60 km and the wind forecast.</div>`;render();openSheet();
+ try{map.setView([home.la,home.lo],phone()?8.5:9);await waitLoad();if(!W.d)await loadWind();BEST.res=rankSpots(home,dow)}catch(e){console.error(e);BEST.res={err:1}}
+ BEST.busy=false;showBest()}
+function runOf(c){let run=0,best=0,b0=0,b1=-1,s0=0,shoals=0,bs=0;
+ for(let j=0;j<c.length;j++){const x=c[j];
+  if(x===0){const iso=j>0&&c[j-1]!==0&&j<c.length-1&&c[j+1]!==0;if(iso&&run>0){shoals++;run+=0.25}else{run=0;shoals=0;s0=j+1;continue}}
+  else{if(run===0)s0=j;run+=0.25}
+  if(run>best){best=run;b0=s0;b1=j;bs=shoals}}
+ return {best,b0,b1,shoals:bs}}
+function rankSpots(home,dow){const ds=dayStep(dow);if(!ds.ok)return {err:2};const t=ds.i,R=60,m=new Date(ds.d).getMonth(),md=(m+1)*100+ds.d.getDate();
+ const canalShut=md<515||md>1115,iceSeason=m===11||m<=2;
+ const ms=Date.parse(D.meta.times[t].replace(' ','T')+'Z');let wti=null;if(W.d){let bd=1e18;W.d.ms.forEach((x,k)=>{const d=Math.abs(x-ms);if(d<bd){bd=d;wti=k}});if(bd>6*3600e3)wti=null}
+ const near=launches.filter(l=>hav([home.la,home.lo],[l.la,l.lo])<R+10);const out=[];
+ for(const s of D.stretches){if(!s.name||s.len<3||P[s.ids[0]].far)continue;const mid=P[s.ids[s.ids.length>>1]];const dist=hav([home.la,home.lo],[mid.la,mid.lo]);if(dist>R)continue;
+  if(s.ids.some(i=>offH(P[i].h)))continue;const nCanal=s.ids.filter(i=>P[i].canal).length;if(nCanal>s.ids.length/2&&canalShut)continue;
+  let hi=0,nod=0;const c=s.ids.map(i=>{if(P[i].canal)return 5;const d=dAt(i,t);if(!isFinite(d)){nod++;return 4}if(hiAt(i,t))hi++;return d<S.minD?0:d<S.okD?1:d<S.goodD?2:3});
+  if(nod>s.ids.length/2)continue;const rn=runOf(c);if(rn.best<2.5)continue;
+  const ids=s.ids.slice(rn.b0,rn.b1+1);let minD=1e9,scr=0;for(let j=rn.b0;j<=rn.b1;j++){if(c[j]===1)scr++;if(c[j]!==0&&c[j]!==5){const d=dAt(s.ids[j],t);if(d<minD)minD=d}}
+  const p0=P[ids[0]].pos,p1=P[ids[ids.length-1]].pos,lo=Math.min(p0,p1)-0.1,hi2=Math.max(p0,p1)+0.1;let dams=0,rap=0;
+  for(const o of obst)if(o.st===s.k&&o.piece!=null&&P[o.piece].pos>=lo&&P[o.piece].pos<=hi2){if(o.t===431||o.t===999)rap++;else dams++}
+  const samp=ids.filter((x,j)=>j%3===0);const dist2=Math.min(...samp.map(i=>hav([home.la,home.lo],[P[i].la,P[i].lo])));let lnear=[];for(const l of near){if(l.ty==='fish')continue;for(const i of samp){if(hav([l.la,l.lo],[P[i].la,P[i].lo])<1){lnear.push(l);break}}}
+  const rm=P[ids[ids.length>>1]];let mph=null;if(wti!=null){const w=windAt(rm.lo,rm.la,wti);if(w)mph=Math.hypot(w.u,w.v)*MPH}
+  const hiShare=hi/s.ids.length,scrShare=scr/ids.length,runKm=Math.min(rn.best,25);
+  let sc=runKm*(1-0.45*scrShare)-4*dams-1.5*rap-(hiShare>0.3?8:hiShare>0.1?3:0)-(mph!=null?Math.max(0,mph-10)*0.6:0)+(lnear.length?2:-6)-Math.max(0,dist2-25)*0.08;
+  out.push({s,ids,mid:rm,run:rn.best,shoals:rn.shoals,minD,scrShare,dams,rap,hiShare,mph,launch:lnear,dist:dist2,sc,canal:nCanal>ids.length/2})}
+ out.sort((a,b)=>b.sc-a.sc);
+ // one entry per river name, so one long river doesn't fill the list
+ const seen=new Set(),top=[];for(const o of out){if(seen.has(o.s.name))continue;seen.add(o.s.name);top.push(o);if(top.length>=8)break}
+ return {t,d:ds.d,top,n:out.length,iceSeason,canalShut,wind:wti!=null}}
+function bestWhy(o){const a=[];a.push(`${km(o.run)} km you can paddle without walking${o.shoals?`, with ${o.shoals} short shoal${o.shoals>1?'s':''} to step over`:''}`);
+ a.push(o.canal?'canal, deep all through':`shallowest spot about ${fmtIn(o.minD)}`);if(o.dams)a.push(`${o.dams} dam${o.dams>1?'s':''} to carry`);if(o.rap)a.push(`${o.rap} rapid${o.rap>1?'s':''} or carry mark${o.rap>1?'s':''}`);
+ if(o.hiShare>0.1)a.push('above bankfull in places, pushy');if(o.mph!=null)a.push(`wind about ${Math.round(o.mph)} mph`);
+ a.push(o.launch.length?`launch: ${o.launch[0].n}${o.launch.length>1?` and ${o.launch.length-1} more`:''}`:'no public launch on this run, so you would need your own put-in');return a.join(' · ')}
+function showBest(){const R=BEST.res,home=BEST.home||HOME,dn=BEST.dow===6?'Saturday':'Sunday';
+ detail=()=>{if(!R||R.err)return `<button class="back" id="bback">‹ Back</button><h2>Best spot this weekend</h2><p>${R&&R.err===2?"The forecast doesn't reach that day yet.":"Something went wrong while ranking the rivers. Try again in a moment."}</p>`;
+  const day=R.d.toLocaleDateString([], {weekday:'long',month:'short',day:'numeric'}),ft=new Date(D.meta.times[R.t].replace(' ','T')+'Z').toLocaleString([], {weekday:'short',hour:'numeric'});
+  return `<button class="back" id="bback">‹ Back</button><div class="kick">Within 60 km of ${esc(home.n)} · for your boat</div><h2>Best spots for ${esc(day)}</h2>
+  <div class="btns" role="group" aria-label="Day"><button class="btn" data-dow="6" aria-pressed="${BEST.dow===6}">Saturday</button><button class="btn" data-dow="0" aria-pressed="${BEST.dow===0}">Sunday</button></div>
+  ${R.iceSeason?'<div class="warn">It\'s ice season. The model knows flow, not ice, so check that the water is open before you drive.</div>':''}
+  <div class="list">${R.top.map((o,k)=>`<button class="it" data-best="${k}"><div class="n"><span>${k+1}. ${esc(o.s.name)}</span><em>${km(o.dist)} km away</em></div><div class="strip" style="background:${bestStrip(o)}"></div><div class="t">${esc(bestWhy(o))}</div></button>`).join('')||'<p class="mute">Nothing near here has a long enough paddleable run on that day.</p>'}</div>
+  <div class="mute">Ranked from the river flow forecast for ${esc(ft)}, ${R.wind?'the wind forecast, ':''}your boat depths (${fmtD(S.minD)} and up), dams and carries on the run, and whether a public launch is on it. Longer runs with fewer scrapes rank higher. ${R.canalShut?'Canals are left out from mid-November to mid-May, when the locks are closed and parts are drained. ':''}Tap one to see it, with the time slider set to that day.</div>`};
+ detail.form=()=>{body.querySelectorAll('[data-dow]').forEach(b=>b.onclick=()=>bestSpot(+b.dataset.dow));
+  body.querySelectorAll('[data-best]').forEach(b=>b.onclick=()=>{const o=R.top[+b.dataset.best];step=R.t;$('#t').value=R.t;applyStep();redraw();if(W.d){W.ti=windTi();windField.redraw()}
+   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const i of o.ids){x0=Math.min(x0,BB[i*4]);y0=Math.min(y0,BB[i*4+1]);x1=Math.max(x1,BB[i*4+2]);y1=Math.max(y1,BB[i*4+3])}
+   fitStretch({bb:[x0,y0,x1,y1]});openStretch(o.s.k,o.ids[o.ids.length>>1])})};
+ render();openSheet()}
+function bestStrip(o){const R=BEST.res,t=R.t,n=o.ids.length,k=Math.min(40,n),st=[];
+ for(let b=0;b<k;b++){const i=o.ids[Math.floor(b*n/k)];const p=P[i];let c;if(p.canal)c=5;else{const d=dAt(i,t);c=!isFinite(d)?4:d<S.minD?0:d<S.okD?1:d<S.goodD?2:3}
+  st.push(`${PAL[c][0]} ${(b/k*100).toFixed(1)}% ${((b+1)/k*100).toFixed(1)}%`)}return `linear-gradient(90deg,${st.join(',')})`}
+
+// ---------- trip log: drop a GPX on the map (or use Load GPX); the track is matched to the rivers and the map asks how the depth was
+function pieceNear(cands,la,lo,m){const x=wx(lo),y=wy(la),tol=m/1000/(40075*Math.cos(la*Math.PI/180))*256;let best=null,bd=tol*tol;
+ for(const i of cands){if(x<BB[i*4]-tol||x>BB[i*4+2]+tol||y<BB[i*4+1]-tol||y>BB[i*4+3]+tol)continue;
+  for(let j=OFF[i];j<OFF[i+1]-2;j+=2){const ax=XY[j],ay=XY[j+1],dx=XY[j+2]-ax,dy=XY[j+3]-ay,L2=dx*dx+dy*dy;let u=L2?((x-ax)*dx+(y-ay)*dy)/L2:0;u=clamp(u,0,1);const ex=ax+u*dx-x,ey=ay+u*dy-y,d=ex*ex+ey*ey;if(d<bd){bd=d;best=i}}}return best}
+function matchTrack(t){const b=L.latLngBounds(t.c).pad(0.05),x0=wx(b.getWest()),x1=wx(b.getEast()),y0=wy(b.getNorth()),y1=wy(b.getSouth());
+ const cands=[];for(let i=0;i<N;i++){if(P[i].far)continue;if(BB[i*4+2]<x0||BB[i*4]>x1||BB[i*4+3]<y0||BB[i*4+1]>y1)continue;cands.push(i)}
+ const hits=new Map();for(const p of t.c){const i=pieceNear(cands,p[0],p[1],45);if(i!=null)hits.set(i,(hits.get(i)||0)+1)}
+ const by=new Map();for(const i of hits.keys()){const s=D.stretches[P[i].st];if(!s)continue;const e=by.get(s.key)||by.set(s.key,{key:s.key,name:s.name||'Unnamed stream',ids:[]}).get(s.key);e.ids.push(i)}
+ t.onRiver=hits.size*0.25;t.pieces=[...hits.keys()].map(i=>P[i].fid+':'+P[i].pos);
+ t.st=[...by.values()].filter(e=>e.ids.length>=2).sort((a,b)=>b.ids.length-a.ids.length).map(e=>{e.ids.sort((a,b)=>P[a].pos-P[b].pos);const i=e.ids[e.ids.length>>1];
+  return {key:e.key,name:e.name,km:+(e.ids.length*0.25).toFixed(2),la:+P[i].la.toFixed(5),lo:+P[i].lo.toFixed(5),fid:P[i].fid,pos:P[i].pos,model:P[i].canal?null:Math.round(depth[i])}})}
+async function loadGpx(files){let last=null;const added=[];
+ for(const f of files){try{
+  const x=new DOMParser().parseFromString(await f.text(),'application/xml');let pts=[...x.getElementsByTagName('trkpt')];if(!pts.length)pts=[...x.getElementsByTagName('rtept')];if(!pts.length){toast(f.name+' has no track');continue}
+  const c=[];let dist=0,prev=null,t0=null,t1=null;for(const p of pts){const la=+p.getAttribute('lat'),lo=+p.getAttribute('lon');if(!isFinite(la)||!isFinite(lo))continue;
+   const tm=p.getElementsByTagName('time')[0];if(tm){if(!t0)t0=tm.textContent;t1=tm.textContent}
+   if(!prev||hav(prev,[la,lo])>0.02){if(prev)dist+=hav(prev,[la,lo]);c.push([+la.toFixed(5),+lo.toFixed(5)]);prev=[la,lo]}}
+  if(c.length<2){toast(f.name+' has no track');continue}
+  const nm=(x.getElementsByTagName('name')[0]?.textContent||f.name.replace(/\.gpx$/i,'')).slice(0,80);
+  const lt=t0?new Date(t0):null,date=lt&&!isNaN(lt)?lt.getFullYear()+'-'+String(lt.getMonth()+1).padStart(2,'0')+'-'+String(lt.getDate()).padStart(2,'0'):'';
+  const t={id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),name:nm,date,start:t0,end:t1,c,km:dist,show:true};
+  if(tracks.some(o=>o.start&&o.start===t0&&Math.abs(o.km-dist)<0.05)){toast(nm+' is already loaded');continue}
+  tracks.push(t);added.push(t);last=t}catch(err){toast('Could not read '+f.name)}}
+ if(!last){redraw();return}
+ map.fitBounds(L.latLngBounds(last.c),{padding:[40,40]});redraw();toast('Matching your track to the rivers…');await waitLoad();
+ for(const t of added)matchTrack(t);if(!store.set('tracks',tracks)){for(const t of added)tracks.splice(tracks.indexOf(t),1)}
+ redraw();openTrip(last.id)}
+$('#fgpx').onchange=async e=>{const fs=[...e.target.files];e.target.value='';await loadGpx(fs)};
+{const mp=$('#map');let dz=0;mp.addEventListener('dragover',e=>{if([...(e.dataTransfer?.types||[])].includes('Files')){e.preventDefault();if(!dz){dz=1;toast('Drop a GPX file to add your trip')}}});
+ mp.addEventListener('dragleave',()=>{dz=0});mp.addEventListener('drop',e=>{dz=0;const fs=[...(e.dataTransfer?.files||[])].filter(f=>/\.gpx$/i.test(f.name)||/gpx/.test(f.type));if(!fs.length)return;e.preventDefault();loadGpx(fs)})}
+function tripDur(t){if(!t.start||!t.end)return '';const m=(Date.parse(t.end)-Date.parse(t.start))/6e4;if(!(m>0))return '';return m<60?Math.round(m)+' min':Math.floor(m/60)+' h '+String(Math.round(m%60)).padStart(2,'0')+' min'}
+function openTrip(id){const t=tracks.find(x=>x.id===id);if(!t)return;sel=null;if(t.st===undefined&&N){matchTrack(t)}t.show=true;store.set('tracks',tracks);redraw();
+ const reps=reports.filter(r=>r.trip===t.id);
+ detail=()=>`<button class="back" id="bback">‹ Back</button><div class="kick">Your trip · only in this browser</div><h2>${esc(t.name)}</h2>
+ <div class="facts"><div><span>Date</span><b>${esc(t.date||'unknown')}</b></div><div><span>Distance</span><b>${km(t.km)} km</b></div>${tripDur(t)?`<div><span>Time</span><b>${tripDur(t)}</b></div>`:''}<div><span>On mapped rivers</span><b>${km(t.onRiver||0)} km</b></div></div>
+ <h3>Rivers you followed</h3>
+ <div class="list">${(t.st||[]).map((s,k)=>`<button class="it" data-tst="${k}"><div class="n"><span>${esc(s.name)}</span><em>${km(s.km)} km</em></div>${s.model!=null&&t.date===today()?`<div class="t">model says ${fmtIn(s.model)} at the shallow spots today</div>`:''}</button>`).join('')||'<p class="mute">The track didn\'t follow a mapped river (a lake, or rivers outside the map).</p>'}</div>
+ ${reps.length?`<h3>Your report for this trip</h3>${reps.slice(0,1).map(r=>`<div class="rep" style="--c:${RATE[r.rate]?.c}"><b>${esc(RATE[r.rate]?.l)}</b>${r.felt?` · felt like ${esc(r.felt)} in`:''}<div class="t">saved on ${reps.length} river${reps.length>1?'s':''}</div>${r.note?esc(r.note):''}</div>`).join('')}`:
+ (t.st||[]).length?`<form class="form" id="ftrip"><b>How was the depth?</b>
+  <div class="btns" role="group" aria-label="How was it">${Object.entries(RATE).map(([k,v])=>`<button type="button" class="btn" data-rate="${k}" aria-pressed="false" style="--c:${v.c}">${esc(v.l)}</button>`).join('')}</div>
+  <label>Shallowest depth you felt, inches (optional)<input type="number" id="tfelt" min="0" max="120"></label>
+  <label>Notes (optional)<textarea id="tnote" rows="2" placeholder="Where it got scrapy, wood, how the launch was"></textarea></label>
+  <button class="btn pri" type="submit">Save for ${(t.st||[]).length>1?'these '+(t.st||[]).length+' rivers':'this river'}</button>
+  <div class="mute">Saved as a trip report on each river above, so the river cards show what you found next to what the model said.</div></form>`:''}
+ <div class="btns"><button class="btn" id="tfit">Show the track</button><button class="btn" id="thide">${t.show?'Hide the track':'Show on map'}</button><button class="btn" id="tdel">Remove this trip</button></div>`;
+ detail.form=()=>{let rate=null;
+  body.querySelectorAll('[data-tst]').forEach(b=>b.onclick=()=>{const s=t.st[+b.dataset.tst];const i=nearestPiece(s.la,s.lo,30);map.setView([s.la,s.lo],Math.max(map.getZoom(),13));setTimeout(()=>{const j=nearestPiece(s.la,s.lo,30);if(j!=null)openStretch(P[j].st,j)},500)});
+  body.querySelectorAll('[data-rate]').forEach(b=>b.onclick=()=>{rate=b.dataset.rate;body.querySelectorAll('[data-rate]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+  onId('tfit','onclick',()=>map.fitBounds(L.latLngBounds(t.c),{padding:[40,40]}));
+  onId('thide','onclick',()=>{t.show=!t.show;store.set('tracks',tracks);redraw();openTrip(t.id)});
+  onId('tdel','onclick',()=>{if(!confirm('Remove this trip from this browser? Its reports stay.'))return;tracks.splice(tracks.indexOf(t),1);store.set('tracks',tracks);redraw();detail=null;setTab('mine')});
+  const f=$('#ftrip');if(f)f.onsubmit=e=>{e.preventDefault();if(!rate){toast('Pick how it was first');return}
+   const felt=$('#tfelt').value||'',note=$('#tnote').value.trim(),now=new Date().toISOString();
+   t.st.forEach((s,k)=>reports.push({id:Date.now().toString(36)+k,date:t.date||today(),rate,felt,note,la:s.la,lo:s.lo,fid:s.fid,pos:s.pos,key:s.key,where:s.name,model:s.model,modelRun:D.meta.times[0],saved:now,trip:t.id}));
+   if(store.set('reports',reports))toast('Saved on '+t.st.length+' river'+(t.st.length>1?'s':''));drawReports();openTrip(t.id)}};
+ render();openSheet()}
 
 // ---------- search
 const sugg=$('#sugg');let IDX=[];
@@ -1314,9 +1482,12 @@ async function main(){
  applyStep();buildStretches();buildIndex();
  can.addTo(map);setBase(S.base,true);setRiverOp();setReliefB();if(S.wind)setWind(true);addMarkers();syncLayers();
  const sv=store.get('view',null),HB=meta.nyBounds||meta.bounds;
- if(sv&&sv[0]>meta.bounds[1]-1&&sv[0]<meta.bounds[3]+1&&sv[1]>meta.bounds[0]-1&&sv[1]<meta.bounds[2]+1)map.setView([sv[0],sv[1]],sv[2]);
+ const lv=linkView();
+ if(lv)map.setView([lv[0],lv[1]],lv[2]);
+ else if(sv&&sv[0]>meta.bounds[1]-1&&sv[0]<meta.bounds[3]+1&&sv[1]>meta.bounds[0]-1&&sv[1]<meta.bounds[2]+1)map.setView([sv[0],sv[1]],sv[2]);
  else map.fitBounds([[HB[1],HB[0]],[HB[3],HB[2]]],{paddingTopLeft:phone()?[10,140]:[410,20],paddingBottomRight:phone()?[10,130]:[20,20]});
  $('#load').remove();render();hint();loadView();loadMinor();fixOldKeys();
+ loadRaces.p=loadRaces();linkOpen();
  // try live USGS readings (works when hosted somewhere that allows it; otherwise the readings in now.json are used)
  try{const sites=gauges.filter(g=>/^\d+$/.test(g.site)).map(g=>g.site).join(',');const r=await fetch(`https://waterservices.usgs.gov/nwis/iv/?format=json&parameterCd=00060&sites=${sites}`);if(r.ok){const j=await r.json();
   for(const ts of j.value.timeSeries){const s=ts.sourceInfo.siteCode[0].value,v=ts.values[0].value.at(-1);const gi=gauges.findIndex(g=>g.site===s);if(gi>=0&&v&&+v.value>=0){gauges[gi].qobs=+v.value/CFS;gauges[gi].tobs=v.dateTime}}
