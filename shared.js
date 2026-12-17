@@ -1,6 +1,5 @@
-// Shared helpers used by windy-style-map.html, add-location.html, and
-// review.html. Keeping USGS/weather/routing fetch logic in one place avoids
-// pages drifting apart when one gets a bug fix and the others don't.
+// Shared helpers loaded by add-location.html. (windy-style-map.html keeps
+// its own copies and does not load this file.)
 
 function parseRdb(text) {
   const lines = text.split(/\r?\n/).filter((line) => line.trim().length > 0 && !line.startsWith('#'));
