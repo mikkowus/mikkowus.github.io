@@ -1059,7 +1059,7 @@ function bind(){
  body.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{const s=D.stretches[+b.dataset.st];const pc=b.dataset.pc!=null?+b.dataset.pc:null;fitStretch(s);openStretch(s.k,pc)});
  body.querySelectorAll('[data-spot]').forEach(b=>b.onclick=()=>{const o=spots.find(x=>x.id===b.dataset.spot);if(!o)return;map.setView([o.la,o.lo],Math.max(map.getZoom(),14));openSaved(o.id)});
  body.querySelectorAll('[data-tr]').forEach(b=>b.onclick=()=>{const t=tracks[+b.dataset.tr];t.show=true;map.fitBounds(L.latLngBounds(t.c),{padding:[40,40]});redraw();openTrip(t.id)});
- onId('bbest','onclick',()=>bestSpot(6));onId('braces','onclick',openRaceList);onId('blink','onclick',linkHere);
+ onId('bbest','onclick',openBestPick);onId('braces','onclick',openRaceList);onId('blink','onclick',linkHere);
  body.querySelectorAll('[data-mk]').forEach(b=>b.onclick=()=>{const key=b.dataset.mk,m=marks[key]||{},s=D.stretches.find(x=>x.key===key);
   if(s){fitStretch(s);openStretch(s.k);return}const i=key.indexOf('|');if(m.la!=null){pending={t:'r',lp:+key.slice(0,i),name:key.slice(i+1)};map.setView([m.la,m.lo],12)}else toast('Zoom to that river to load it')});
  body.querySelectorAll('[data-rep]').forEach(b=>b.onclick=()=>{const r=reports.find(x=>x.id===b.dataset.rep);if(!r)return;map.setView([r.la,r.lo],Math.max(map.getZoom(),13));const i=nearestPiece(r.la,r.lo,30);if(i!=null)openStretch(P[i].st,i)});
@@ -1174,24 +1174,41 @@ async function linkOpen(){
  else if(URLP.has('race')){await loadRaces.p;const r=RACES.find(x=>x.id===URLP.get('race'));if(r){fitRace(r);openRace(r)}}
  else if(URLP.get('open')==='races'){await loadRaces.p;openRaceList()}}
 
-// ---------- best spot this weekend: ranks named stretches near you (or Cortland) for a forecast day
-const HOME={la:42.6012,lo:-76.1805,n:'Cortland'};
+// ---------- best spot this weekend: ranks named stretches around a starting point the visitor picks, for a forecast day
+// the visitor picks where to start from first (their location, a tap on the map, or the middle of the map after a search); the ranking runs only after that
+let BEST={dow:6,res:null,busy:false,home:null,picking:false,R:store.get('bestR',60)};
 function dayStep(dow){const now=new Date(),d=new Date(now),add=(dow-now.getDay()+7)%7;d.setDate(now.getDate()+add);d.setHours(13,0,0,0);
  let best=0,bd=1e18;D.meta.times.forEach((t,i)=>{const x=Math.abs(Date.parse(t.replace(' ','T')+'Z')-d);if(x<bd){bd=x;best=i}});return {i:best,d,ok:bd<14*3600e3}}
 const waitLoad=async(ms=25e3)=>{const t0=Date.now();await new Promise(r=>setTimeout(r,400));
  while(Date.now()-t0<ms&&([...regSt.values()].includes(1)||[...midSt.values()].includes(1)||tileBusy))await new Promise(r=>setTimeout(r,300))};
-let BEST={dow:6,res:null,busy:false,home:null};
-async function bestSpot(dow){if(BEST.busy)return;BEST.busy=true;BEST.dow=dow;const home=ME&&hav([ME.la,ME.lo],[HOME.la,HOME.lo])<400?{la:ME.la,lo:ME.lo,n:'you'}:HOME;BEST.home=home;
- detail=()=>`<button class="back" id="bback">‹ Back</button><h2>Finding the best spot near ${esc(home.n)}…</h2><div class="mute">Loading the rivers within about 60 km and the wind forecast.</div>`;render();openSheet();
- try{map.setView([home.la,home.lo],phone()?8.5:9);await waitLoad();if(!W.d)await loadWind();BEST.res=rankSpots(home,dow)}catch(e){console.error(e);BEST.res={err:1}}
+function placeName(la,lo){let best=null,bd=15;for(const t of towns){if(!t.n)continue;const d=hav([la,lo],[t.la,t.lo]);if(d<bd){bd=d;best=t.n}}
+ return best?(bd<2?best:'near '+best):la.toFixed(3)+', '+lo.toFixed(3)}
+function openBestPick(){sel=null;redraw();BEST.picking=false;const last=store.get('bestHome',null);
+ detail=()=>`<button class="back" id="bback">‹ Back</button><h2>Best spot this weekend</h2>
+ <p>Pick where you're starting from, and I'll rank the rivers around it for Saturday or Sunday.</p>
+ <div class="btns"><button class="btn pri" id="bpme">Use my location</button><button class="btn" id="bptap">Tap a spot on the map</button><button class="btn" id="bpmid">Use the middle of the map</button></div>
+ ${last?`<div class="btns"><button class="btn" id="bplast">Same place as last time: ${esc(last.n)}</button></div>`:''}
+ <div class="mute">To start from a town, search for it in the box at the top, then use the middle of the map.</div>
+ <div class="form"><label>How far you'll drive<select id="bprad">${[25,40,60,100].map(r=>`<option value="${r}" ${BEST.R===r?'selected':''}>${r} km (${Math.round(r*0.621)} mi)</option>`).join('')}</select></label></div>`;
+ detail.form=()=>{onId('bprad','onchange',e=>{BEST.R=+e.target.value;store.set('bestR',BEST.R)});
+  onId('bpme','onclick',async()=>{const m=await locateMe(false);if(m)bestSpot(BEST.dow,{la:m.la,lo:m.lo,n:'your location'})});
+  onId('bpmid','onclick',()=>{const c=map.getCenter();bestSpot(BEST.dow,{la:c.lat,lo:c.lng,n:placeName(c.lat,c.lng)})});
+  onId('bplast','onclick',()=>bestSpot(BEST.dow,last));
+  onId('bptap','onclick',()=>{BEST.picking=true;toast('Tap the map where you want to start from');if(phone())setSheet(innerHeight*0.2)})};
+ render();openSheet()}
+async function bestSpot(dow,home){home=home||BEST.home;if(!home)return openBestPick();if(BEST.busy)return;BEST.busy=true;BEST.picking=false;BEST.dow=dow;BEST.home=home;
+ if(home.n!=='your location')store.set('bestHome',{la:+home.la.toFixed(4),lo:+home.lo.toFixed(4),n:home.n});
+ detail=()=>`<button class="back" id="bback">‹ Back</button><h2>Finding the best spot near ${esc(home.n)}…</h2><div class="mute">Loading the rivers within ${BEST.R} km and the wind forecast.</div>`;render();openSheet();
+ try{map.setView([home.la,home.lo],BEST.R>60?(phone()?7.5:8):(phone()?8.5:9));await waitLoad();if(!W.d)await loadWind();BEST.res=rankSpots(home,dow,BEST.R)}catch(e){console.error(e);BEST.res={err:1}}
  BEST.busy=false;showBest()}
+map.on('click',e=>{if(!BEST.picking)return;BEST.picking=false;noClickUntil=Date.now()+600;const la=e.latlng.lat,lo=e.latlng.lng;bestSpot(BEST.dow,{la,lo,n:placeName(la,lo)})});
 function runOf(c){let run=0,best=0,b0=0,b1=-1,s0=0,shoals=0,bs=0;
  for(let j=0;j<c.length;j++){const x=c[j];
   if(x===0){const iso=j>0&&c[j-1]!==0&&j<c.length-1&&c[j+1]!==0;if(iso&&run>0){shoals++;run+=0.25}else{run=0;shoals=0;s0=j+1;continue}}
   else{if(run===0)s0=j;run+=0.25}
   if(run>best){best=run;b0=s0;b1=j;bs=shoals}}
  return {best,b0,b1,shoals:bs}}
-function rankSpots(home,dow){const ds=dayStep(dow);if(!ds.ok)return {err:2};const t=ds.i,R=60,m=new Date(ds.d).getMonth(),md=(m+1)*100+ds.d.getDate();
+function rankSpots(home,dow,R=60){const ds=dayStep(dow);if(!ds.ok)return {err:2};const t=ds.i,m=new Date(ds.d).getMonth(),md=(m+1)*100+ds.d.getDate();
  const canalShut=md<515||md>1115,iceSeason=m===11||m<=2;
  const ms=Date.parse(D.meta.times[t].replace(' ','T')+'Z');let wti=null;if(W.d){let bd=1e18;W.d.ms.forEach((x,k)=>{const d=Math.abs(x-ms);if(d<bd){bd=d;wti=k}});if(bd>6*3600e3)wti=null}
  const near=launches.filter(l=>hav([home.la,home.lo],[l.la,l.lo])<R+10);const out=[];
@@ -1215,15 +1232,16 @@ function bestWhy(o){const a=[];a.push(`${km(o.run)} km you can paddle without wa
  a.push(o.canal?'canal, deep all through':`shallowest spot about ${fmtIn(o.minD)}`);if(o.dams)a.push(`${o.dams} dam${o.dams>1?'s':''} to carry`);if(o.rap)a.push(`${o.rap} rapid${o.rap>1?'s':''} or carry mark${o.rap>1?'s':''}`);
  if(o.hiShare>0.1)a.push('above bankfull in places, pushy');if(o.mph!=null)a.push(`wind about ${Math.round(o.mph)} mph`);
  a.push(o.launch.length?`launch: ${o.launch[0].n}${o.launch.length>1?` and ${o.launch.length-1} more`:''}`:'no public launch on this run, so you would need your own put-in');return a.join(' · ')}
-function showBest(){const R=BEST.res,home=BEST.home||HOME,dn=BEST.dow===6?'Saturday':'Sunday';
+function showBest(){const R=BEST.res,home=BEST.home,dn=BEST.dow===6?'Saturday':'Sunday';
  detail=()=>{if(!R||R.err)return `<button class="back" id="bback">‹ Back</button><h2>Best spot this weekend</h2><p>${R&&R.err===2?"The forecast doesn't reach that day yet.":"Something went wrong while ranking the rivers. Try again in a moment."}</p>`;
   const day=R.d.toLocaleDateString([], {weekday:'long',month:'short',day:'numeric'}),ft=new Date(D.meta.times[R.t].replace(' ','T')+'Z').toLocaleString([], {weekday:'short',hour:'numeric'});
-  return `<button class="back" id="bback">‹ Back</button><div class="kick">Within 60 km of ${esc(home.n)} · for your boat</div><h2>Best spots for ${esc(day)}</h2>
+  return `<button class="back" id="bback">‹ Back</button><div class="kick">Within ${BEST.R} km of ${esc(home.n)} · for your boat</div><h2>Best spots for ${esc(day)}</h2>
+  <div class="btns"><button class="btn" id="bpchange">Change the starting point or distance</button></div>
   <div class="btns" role="group" aria-label="Day"><button class="btn" data-dow="6" aria-pressed="${BEST.dow===6}">Saturday</button><button class="btn" data-dow="0" aria-pressed="${BEST.dow===0}">Sunday</button></div>
   ${R.iceSeason?'<div class="warn">It\'s ice season. The model knows flow, not ice, so check that the water is open before you drive.</div>':''}
   <div class="list">${R.top.map((o,k)=>`<button class="it" data-best="${k}"><div class="n"><span>${k+1}. ${esc(o.s.name)}</span><em>${km(o.dist)} km away</em></div><div class="strip" style="background:${bestStrip(o)}"></div><div class="t">${esc(bestWhy(o))}</div></button>`).join('')||'<p class="mute">Nothing near here has a long enough paddleable run on that day.</p>'}</div>
   <div class="mute">Ranked from the river flow forecast for ${esc(ft)}, ${R.wind?'the wind forecast, ':''}your boat depths (${fmtD(S.minD)} and up), dams and carries on the run, and whether a public launch is on it. Longer runs with fewer scrapes rank higher. ${R.canalShut?'Canals are left out from mid-November to mid-May, when the locks are closed and parts are drained. ':''}Tap one to see it, with the time slider set to that day.</div>`};
- detail.form=()=>{body.querySelectorAll('[data-dow]').forEach(b=>b.onclick=()=>bestSpot(+b.dataset.dow));
+ detail.form=()=>{onId('bpchange','onclick',openBestPick);body.querySelectorAll('[data-dow]').forEach(b=>b.onclick=()=>bestSpot(+b.dataset.dow));
   body.querySelectorAll('[data-best]').forEach(b=>b.onclick=()=>{const o=R.top[+b.dataset.best];step=R.t;$('#t').value=R.t;applyStep();redraw();if(W.d){W.ti=windTi();windField.redraw()}
    let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const i of o.ids){x0=Math.min(x0,BB[i*4]);y0=Math.min(y0,BB[i*4+1]);x1=Math.max(x1,BB[i*4+2]);y1=Math.max(y1,BB[i*4+3])}
    fitStretch({bb:[x0,y0,x1,y1]});openStretch(o.s.k,o.ids[o.ids.length>>1])})};
@@ -1333,7 +1351,7 @@ $('#q').onkeydown=e=>{if(e.key==='Escape'){sugg.style.display='none'}if(e.key===
 document.addEventListener('click',e=>{if(!$('#top').contains(e.target))sugg.style.display='none'});
 
 // ---------- map click
-map.on('click',e=>{if(Date.now()<noClickUntil)return;const x=wx(e.latlng.lng),y=wy(e.latlng.lat);const i=hit(x,y,9);
+map.on('click',e=>{if(Date.now()<noClickUntil||BEST.picking)return;const x=wx(e.latlng.lng),y=wy(e.latlng.lat);const i=hit(x,y,9);
  if(i!=null){openStretch(P[i].st,i);return}const k=lakeAt(x,y);if(k){openLake(k);return}
  if(dropM){dropM.remove();dropM=null}
  if(detail){detail=null;sel=null;redraw();render()}});
