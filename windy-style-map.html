@@ -503,7 +503,7 @@
     locateButton.addEventListener('click', async () => {
       locateButton.textContent = '🧭!';
       try {
-        const pos = await getCurrentPosition();
+        const pos = await refreshCachedPosition();
         map.setView([pos.coords.latitude, pos.coords.longitude], 11);
         locateButton.textContent = '🧭';
         loadStatus(`Centered on your location (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`);
@@ -538,15 +538,6 @@
       statusHideTimer = setTimeout(() => {
         statusEl.style.display = 'none';
       }, 3000);
-    }
-
-    function formatWindDirection(deg) {
-      if (!deg && deg !== 0) return 'Unknown';
-      const d = Number(deg);
-      if (Number.isNaN(d)) return 'Unknown';
-      const sectors = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
-      const index = Math.round(((d % 360) / 22.5)) % 16;
-      return `${sectors[index]} (${d}°)`;
     }
 
     const escapeHtml = (str) => String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -613,9 +604,10 @@
       return [`${w.temperature}°${w.unit}`, w.short, w.humidity != null ? `${w.humidity}% humidity` : ''].filter(Boolean).join(', ');
     }
 
+    // weather.gov gives windDirection as a compass string ("NW"), so show it
+    // as-is. (An old Number(dir) >= 0 branch turned '' into " / Unknown".)
     function windText(w) {
-      const dir = Number(w.windDirection) >= 0 ? ` / ${formatWindDirection(w.windDirection)}` : '';
-      return `${w.windSpeed} ${w.windDirection || ''}${dir}`.trim();
+      return `${w.windSpeed || ''} ${w.windDirection || ''}`.trim();
     }
 
     function makeWindPopup(lat, lon) {
@@ -767,6 +759,13 @@
       return container;
     }
 
+    // USGS reports "no reading" as variable.noDataValue (-999999, sometimes
+    // as "-999999.00"), not as a gap, so compare numerically.
+    function isUsgsNoData(value, noDataValue) {
+      const n = Number(value);
+      return value == null || value === '' || Number.isNaN(n) || n === Number(noDataValue ?? -999999) || n === -999999;
+    }
+
     async function fetchSensorReading(site) {
       const prefs = READING_PREFS[sensorCategory(site)] || [];
       if (!prefs.length) return null;
@@ -783,7 +782,7 @@
       for (const parm of candidates) {
         const ts = series.find((s) => s.variable?.variableCode?.[0]?.value === parm);
         const reading = ts?.values?.[0]?.value?.[0];
-        if (reading && reading.value !== '-999999') {
+        if (reading && !isUsgsNoData(reading.value, ts.variable?.noDataValue)) {
           found.push(`${PARAM_LABELS[parm] || parm}: ${reading.value} ${ts.variable?.unit?.unitCode || ''}`.trim());
           if (!latestTime || reading.dateTime > latestTime) latestTime = reading.dateTime;
         }
@@ -894,19 +893,24 @@
       }
 
       const { container, status } = makeWindPopup(lat, lon);
-      clickMarker = L.marker([lat, lon]).addTo(map);
-      clickMarker.bindPopup(container).openPopup();
+      // Keep a local reference: clickMarker may be replaced by a newer click
+      // while we're awaiting, and a late reply must not touch that one.
+      const marker = L.marker([lat, lon]).addTo(map);
+      clickMarker = marker;
+      marker.bindPopup(container).openPopup();
       loadStatus('Loading wind data...');
 
       try {
         const windData = await fetchWind(lat, lon);
+        if (marker !== clickMarker) return;
         updatePopupContent(status, windData);
-        clickMarker.getPopup().setContent(container).update();
+        marker.getPopup().setContent(container).update();
         loadStatus(`Wind at ${lat.toFixed(4)}, ${lon.toFixed(4)} loaded`);
       } catch (err) {
+        if (marker !== clickMarker) return;
         setPopupValue(status.querySelector('.wind-weather'), err.message, true);
         setPopupValue(status.querySelector('.wind-wind'), 'n/a', true);
-        clickMarker.getPopup().setContent(container).update();
+        marker.getPopup().setContent(container).update();
         loadStatus('Unable to load wind data');
         console.error(err);
       }
@@ -992,8 +996,10 @@
       if (latHemi) lat = applyHemisphere(lat, latHemi);
       if (lonHemi) lon = applyHemisphere(lon, lonHemi);
 
-      // If values look swapped (e.g. "-75.8, 42.9"), fix automatically.
-      if (((Math.abs(lat) > 90 && Math.abs(lon) <= 90) || (lat < -90 || lat > 90) && (lon >= -90 && lon <= 90))) {
+      // If values look swapped (e.g. "-75.8, 42.9"), fix automatically. The
+      // map covers NY and nearby Canada, so a negative "lat" with a positive
+      // "lon" is a swapped "lon, lat" paste.
+      if ((Math.abs(lat) > 90 && Math.abs(lon) <= 90) || (lat < 0 && lon > 0)) {
         const temp = lat;
         lat = lon;
         lon = temp;
@@ -1128,6 +1134,28 @@
       });
     }
 
+    // Session-cached position for passive uses (drive times in popups), so
+    // opening several popups doesn't re-query geolocation each time. A denied
+    // permission stays cached; timeouts/unavailable are cleared to retry.
+    let cachedPositionPromise = null;
+    function getCachedPosition() {
+      if (!cachedPositionPromise) {
+        const promise = getCurrentPosition();
+        cachedPositionPromise = promise;
+        promise.catch((err) => {
+          if (err?.code !== 1 && cachedPositionPromise === promise) cachedPositionPromise = null;
+        });
+      }
+      return cachedPositionPromise;
+    }
+
+    // Explicit "where am I" (locate button): always query fresh and refresh the cache.
+    async function refreshCachedPosition() {
+      const pos = await getCurrentPosition();
+      cachedPositionPromise = Promise.resolve(pos);
+      return pos;
+    }
+
     function formatDriveDistance(meters) {
       const miles = meters / 1609.344;
       return miles >= 10 ? `${Math.round(miles)} mi` : `${miles.toFixed(1)} mi`;
@@ -1239,7 +1267,7 @@
           // close this popup and open a wind-observation popup instead).
           L.DomEvent.disableClickPropagation(container);
           m.bindPopup(container, { minWidth: 200, maxWidth: 280 });
-          m.on('popupopen', async () => {
+          m.on('popupopen', () => {
             const popup = m.getPopup();
             const content = popup.getContent();
             const driveEl = content.querySelector('.paddle-drive-status');
@@ -1248,20 +1276,22 @@
             setPopupValue(driveEl, 'Calculating…');
             setPopupValue(weatherEl, 'Loading…');
             setPopupValue(windEl, 'Loading…');
-            const drive = (async () => {
-              const pos = await getCurrentPosition();
+            // Drive time and weather are independent: each fills in (and
+            // resizes the popup) as soon as it arrives, so weather never
+            // waits on geolocation + routing.
+            (async () => {
+              const pos = await getCachedPosition();
               const route = await fetchDriveInfo(pos.coords.latitude, pos.coords.longitude, s.lat, s.lon);
               setPopupValue(driveEl, `~${formatDriveDistance(route.distance)} · ${formatDriveDuration(route.duration)}`);
-            })().catch(() => setPopupValue(driveEl, 'Unavailable', true));
-            const weather = fetchWind(s.lat, s.lon).then((w) => {
+            })().catch(() => setPopupValue(driveEl, 'Unavailable', true))
+              .finally(() => popup.update());
+            fetchWind(s.lat, s.lon).then((w) => {
               setPopupValue(weatherEl, weatherText(w));
               setPopupValue(windEl, windText(w));
             }).catch((err) => {
               setPopupValue(weatherEl, err.message, true);
               setPopupValue(windEl, 'n/a', true);
-            });
-            await Promise.all([drive, weather]);
-            popup.update();
+            }).finally(() => popup.update());
           });
           return m;
         });
