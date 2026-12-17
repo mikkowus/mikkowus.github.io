@@ -1198,7 +1198,7 @@ function openBestPick(){sel=null;redraw();BEST.picking=false;const last=store.ge
  render();openSheet()}
 async function bestSpot(dow,home){home=home||BEST.home;if(!home)return openBestPick();if(BEST.busy)return;BEST.busy=true;BEST.picking=false;BEST.dow=dow;BEST.home=home;
  if(home.n!=='your location')store.set('bestHome',{la:+home.la.toFixed(4),lo:+home.lo.toFixed(4),n:home.n});
- detail=()=>`<button class="back" id="bback">‹ Back</button><h2>Finding the best spot near ${esc(home.n)}…</h2><div class="mute">Loading the rivers within ${BEST.R} km and the wind forecast.</div>`;render();openSheet();
+ detail=()=>`<button class="back" id="bback">‹ Back</button><h2>Finding the best spot near ${esc(home.n.replace(/^near /,""))}…</h2><div class="mute">Loading the rivers within ${BEST.R} km and the wind forecast.</div>`;render();openSheet();
  try{map.setView([home.la,home.lo],BEST.R>60?(phone()?7.5:8):(phone()?8.5:9));await waitLoad();if(!W.d)await loadWind();BEST.res=rankSpots(home,dow,BEST.R)}catch(e){console.error(e);BEST.res={err:1}}
  BEST.busy=false;showBest()}
 map.on('click',e=>{if(!BEST.picking)return;BEST.picking=false;noClickUntil=Date.now()+600;const la=e.latlng.lat,lo=e.latlng.lng;bestSpot(BEST.dow,{la,lo,n:placeName(la,lo)})});
@@ -1235,7 +1235,7 @@ function bestWhy(o){const a=[];a.push(`${km(o.run)} km you can paddle without wa
 function showBest(){const R=BEST.res,home=BEST.home,dn=BEST.dow===6?'Saturday':'Sunday';
  detail=()=>{if(!R||R.err)return `<button class="back" id="bback">‹ Back</button><h2>Best spot this weekend</h2><p>${R&&R.err===2?"The forecast doesn't reach that day yet.":"Something went wrong while ranking the rivers. Try again in a moment."}</p>`;
   const day=R.d.toLocaleDateString([], {weekday:'long',month:'short',day:'numeric'}),ft=new Date(D.meta.times[R.t].replace(' ','T')+'Z').toLocaleString([], {weekday:'short',hour:'numeric'});
-  return `<button class="back" id="bback">‹ Back</button><div class="kick">Within ${BEST.R} km of ${esc(home.n)} · for your boat</div><h2>Best spots for ${esc(day)}</h2>
+  return `<button class="back" id="bback">‹ Back</button><div class="kick">Within ${BEST.R} km of ${esc(home.n.replace(/^near /,""))} · for your boat</div><h2>Best spots for ${esc(day)}</h2>
   <div class="btns"><button class="btn" id="bpchange">Change the starting point or distance</button></div>
   <div class="btns" role="group" aria-label="Day"><button class="btn" data-dow="6" aria-pressed="${BEST.dow===6}">Saturday</button><button class="btn" data-dow="0" aria-pressed="${BEST.dow===0}">Sunday</button></div>
   ${R.iceSeason?'<div class="warn">It\'s ice season. The model knows flow, not ice, so check that the water is open before you drive.</div>':''}
