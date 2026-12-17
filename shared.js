@@ -1,6 +1,5 @@
-// Shared helpers used by windy-style-map.html, add-location.html, and
-// review.html. Keeping USGS/weather/routing fetch logic in one place avoids
-// pages drifting apart when one gets a bug fix and the others don't.
+// Shared helpers loaded by add-location.html. (windy-style-map.html keeps
+// its own copies and does not load this file.)
 
 function parseRdb(text) {
   const lines = text.split(/\r?\n/).filter((line) => line.trim().length > 0 && !line.startsWith('#'));
@@ -46,6 +45,10 @@ async function fetchGaugeWaterHeight(siteNo) {
   if (timeSeries.length === 0) return null;
   const reading = timeSeries[0].values?.[0]?.value?.[0];
   if (!reading) return null;
+  // USGS reports "no reading" as variable.noDataValue (-999999), not as a gap.
+  const noDataValue = timeSeries[0].variable?.noDataValue ?? -999999;
+  const numeric = Number(reading.value);
+  if (reading.value === '' || Number.isNaN(numeric) || numeric === Number(noDataValue)) return null;
   return {
     value: reading.value,
     unit: timeSeries[0].variable?.unit?.unitCode || 'ft',
@@ -53,14 +56,28 @@ async function fetchGaugeWaterHeight(siteNo) {
   };
 }
 
-// weather.gov point lookups don't change minute to minute, so cache them
-// per session instead of re-fetching every time a popup is reopened.
+// Forecasts change hourly, so cache them briefly (WEATHER_CACHE_TTL_MS) rather
+// than re-fetching every time a popup is reopened. The promise itself is
+// cached so concurrent callers for the same point share one request.
+const WEATHER_CACHE_TTL_MS = 20 * 60 * 1000;
 const weatherCache = new Map();
 
-async function fetchWeather(lat, lon) {
+function fetchWeather(lat, lon) {
   const key = `${lat.toFixed(4)},${lon.toFixed(4)}`;
-  if (weatherCache.has(key)) return weatherCache.get(key);
+  const cached = weatherCache.get(key);
+  if (cached && Date.now() - cached.ts < WEATHER_CACHE_TTL_MS) return cached.promise;
 
+  const promise = fetchWeatherUncached(lat, lon);
+  const entry = { promise, ts: Date.now() };
+  weatherCache.set(key, entry);
+  // Don't keep failures around; let the next popup open retry.
+  promise.catch(() => {
+    if (weatherCache.get(key) === entry) weatherCache.delete(key);
+  });
+  return promise;
+}
+
+async function fetchWeatherUncached(lat, lon) {
   const pointRes = await fetch(`https://api.weather.gov/points/${lat.toFixed(4)},${lon.toFixed(4)}`);
   if (!pointRes.ok) throw new Error('Weather point lookup failed');
   const pointData = await pointRes.json();
@@ -72,7 +89,7 @@ async function fetchWeather(lat, lon) {
   const now = forecastData.properties?.periods?.[0];
   if (!now) throw new Error('No forecast periods returned');
 
-  const result = {
+  return {
     temperature: now.temperature,
     unit: now.temperatureUnit,
     short: now.shortForecast,
@@ -81,8 +98,6 @@ async function fetchWeather(lat, lon) {
     windDirection: now.windDirection,
     detailed: now.detailedForecast,
   };
-  weatherCache.set(key, result);
-  return result;
 }
 
 const geocodeCache = new Map();

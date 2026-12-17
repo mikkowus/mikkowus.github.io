@@ -78,7 +78,7 @@ Jersey Shore Boat Club Boat Launch,,41.2017086,-77.2529492,Google canonical URL 
 Torbert Canoe Launch,,41.2196672,-77.3204728,Google canonical URL + verified,https://www.google.com/maps/place/Torbert+Canoe+Launch/data=!4m2!3m1!1s0x89ce571e856c5983:0x8690dc5619d78080
 State Fishing Acc,,42.2375226,-75.846767,Google canonical URL + verified,https://www.google.com/maps/place/State+Fishing+Acc/data=!4m2!3m1!1s0x89daf90ca3706065:0x690ed85ccc86fb30
 Big Shoals State Park,,30.352408,-82.6903539,Google canonical URL + verified,https://www.google.com/maps/place/Big+Shoals+State+Park/data=!4m2!3m1!1s0x88ef170062f93d33:0xc11a7d5e126c4a05
-11195 NE 2nd Way,,42.614852,-73.9708125,Google canonical URL,https://www.google.com/maps/place/11195+NE+2nd+Way/data=!4m2!3m1!1s0x88e8d3ae53091651:0x1b06ee164fe80396
+11195 NE 2nd Way,needs re-lookup: scraper reused coordinate,,,Google canonical URL,https://www.google.com/maps/place/11195+NE+2nd+Way/data=!4m2!3m1!1s0x88e8d3ae53091651:0x1b06ee164fe80396
 Newton Boathouse Public Parking,,42.3445289,-71.261722,Google canonical URL + verified,https://www.google.com/maps/place/Newton+Boathouse+Public+Parking/data=!4m2!3m1!1s0x89e383a18e8c9329:0xe01e71dd4d6414f6
 Delta Lake Park,,43.2903512,-75.4166619,Google canonical URL + verified,https://www.google.com/maps/place/Delta+Lake+Park/data=!4m2!3m1!1s0x89d917383be3de05:0x1dcf7c600b559a37
 Roger's Park,,28.5315651,-82.6273617,Google canonical URL + verified,https://www.google.com/maps/place/Roger's+Park/data=!4m2!3m1!1s0x88e8213d52d15455:0x9cd168620fe2e465
@@ -122,7 +122,6 @@ Bellamy Harbor Park,,43.2020444,-75.4496843,Google canonical URL + verified,http
 Lake Flower Boat Launch,,44.3233619,-74.1255438,Google canonical URL + verified,https://www.google.com/maps/place/Lake+Flower+Boat+Launch/data=!4m2!3m1!1s0x4ccb1b2691ec1a21:0xc9fc8f8c2a268c43
 9293 Bonta Bridge Rd,,43.0756803,-76.5139573,Google !3d/!4d,https://www.google.com/maps/place/9293+Bonta+Bridge+Rd/data=!4m2!3m1!1s0x89d7569acb2b1675:0x6746282b3bf913b4
 1161 Old Rte 31,,43.09882,-76.4222768,Google canonical URL + verified,https://www.google.com/maps/place/1161+Old+Rte+31/data=!4m2!3m1!1s0x89d9fd08a5594f27:0x3316c6d1a4be4ba0
-Dropped pin,,43.098939,-76.4227233,Direct KML URL,"https://www.google.com/maps/search/43.098939,-76.4227233"
 "Lyons Falls, NY Lower Boat Launch",,43.620692,-75.357904,Google canonical URL + verified,"https://www.google.com/maps/place/Lyons+Falls,+NY+Lower+Boat+Launch/data=!4m2!3m1!1s0x89d8e9004f4755cf:0xac81ed00c6470ee7"
 Burdicks Crossing Fishing Access,,43.6788753,-75.3648279,Google canonical URL + verified,https://www.google.com/maps/place/Burdicks+Crossing+Fishing+Access/data=!4m2!3m1!1s0x89d8e9f4d3c5fb15:0xf38c04b81ea9cfdd
 Salmon River Reservoir Parking,,43.5512153,-75.8888816,Google canonical URL + verified,https://www.google.com/maps/place/Salmon+River+Reservoir+Parking/data=!4m2!3m1!1s0x89d8539522e5cf45:0xc70201ff2ab6b7f1
@@ -150,7 +149,7 @@ State boat launch,,43.128627,-76.257864,Google canonical URL + verified,https://
 DEC Boat Ramp,,43.0784962,-76.6450274,Google canonical URL + verified,https://www.google.com/maps/place/DEC+Boat+Ramp/data=!4m2!3m1!1s0x89d74dd7c61fab79:0x7f5ab297f06e5562
 "45°45'08.2""N 74°01'10.2""W",,45.752289,-74.019508,Direct KML URL,"https://www.google.com/maps/search/45.752289,-74.019508"
 "32°56'08.1""N 80°24'10.7""W",,32.935574,-80.402975,Direct KML URL,"https://www.google.com/maps/search/32.935574,-80.402975"
-Newton Boathouse Public Parking,,42.614852,-73.9708125,Google canonical URL,https://www.google.com/maps/place/Newton+Boathouse+Public+Parking/data=!4m2!3m1!1s0x89e3833e83a90015:0x671361f9bb6e79f1
+Newton Boathouse Public Parking,needs re-lookup: scraper reused coordinate,,,Google canonical URL,https://www.google.com/maps/place/Newton+Boathouse+Public+Parking/data=!4m2!3m1!1s0x89e3833e83a90015:0x671361f9bb6e79f1
 Riverfront Park,,43.2398604,-76.1410861,Google canonical URL + verified,https://www.google.com/maps/place/Riverfront+Park/data=!4m2!3m1!1s0x89d9eb9a5a9c8691:0x243c0f57dd5139da
 Otisco Lake DEC Boat Ramp,,42.843534,-76.2638806,Google canonical URL + verified,https://www.google.com/maps/place/Otisco+Lake+DEC+Boat+Ramp/data=!4m2!3m1!1s0x89da1b63225db531:0xf9109a5aa3c3eda5
 West Branch Fish Creek Fishing Access,,43.3893318,-75.8131103,Google canonical URL + verified,https://www.google.com/maps/place/West+Branch+Fish+Creek+Fishing+Access/data=!4m2!3m1!1s0x89d9af3204767031:0x7cc4e924d0822282
@@ -158,7 +157,7 @@ Needham Street Launch,,42.270761,-71.1918962,Google canonical URL + verified,htt
 Rock Creek Park & Campground,,45.6915938,-121.8937826,Google canonical URL + verified,https://www.google.com/maps/place/Rock+Creek+Park+%26+Campground/data=!4m2!3m1!1s0x5495dd4f439786e3:0x2acae0d2b43aeaf8
 Wanda Canoe Club,,40.8596786,-74.0311598,Google canonical URL + verified,https://www.google.com/maps/place/Wanda+Canoe+Club/data=!4m2!3m1!1s0x89c2f9dfbfcb0b65:0x8b7fbc5e5f043cbf
 Lambs Creek Boat Ramp,,41.8534402,-77.1144265,Google canonical URL + verified,https://www.google.com/maps/place/Lambs+Creek+Boat+Ramp/data=!4m2!3m1!1s0x89d02a3006a37cbf:0x5a254f40da5da3af
-#15 White Wagon Boat Launch (Chemung River),,42.614852,-73.9708125,Google canonical URL,https://www.google.com/maps/place/%2315+White+Wagon+Boat+Launch+(Chemung+River)/data=!4m2!3m1!1s0x89d00c3c84eaa40d:0x2bc32ac28509d5d2
+#15 White Wagon Boat Launch (Chemung River),needs re-lookup: scraper reused coordinate,,,Google canonical URL,https://www.google.com/maps/place/%2315+White+Wagon+Boat+Launch+(Chemung+River)/data=!4m2!3m1!1s0x89d00c3c84eaa40d:0x2bc32ac28509d5d2
 Wyncoop Creek Boat Launch,,42.00328,-76.6339233,Google canonical URL + verified,https://www.google.com/maps/place/Wyncoop+Creek+Boat+Launch/data=!4m2!3m1!1s0x89d00dfd9247cef9:0x822486c2a604e4bb
 #14 Toll Bridge Park Boat Launch (Chemung River),,42.0175929,-76.723146,Google canonical URL + verified,https://www.google.com/maps/place/%2314+Toll+Bridge+Park+Boat+Launch+(Chemung+River)/data=!4m2!3m1!1s0x89d013fca72f7d29:0x80edecf837190b18
 Allan H. Treman State Marine Park,,42.4573166,-76.512653,Google canonical URL + verified,https://www.google.com/maps/place/Allan+H.+Treman+State+Marine+Park/data=!4m2!3m1!1s0x89d080cb659455d5:0xe72acc997bff7ae6
@@ -173,7 +172,7 @@ LaSalles Landing Park,,43.176312,-77.5259364,Google canonical URL + verified,htt
 Erie Canal Boat Company,,43.1028579,-77.4431996,Google canonical URL + verified,https://www.google.com/maps/place/Erie+Canal+Boat+Company/data=!4m2!3m1!1s0x89d6cccbdbc1edc9:0x5108ecd8f096f3e5
 Water’s Edge Campground,,42.2462666,-75.8301809,Google canonical URL + verified,https://www.google.com/maps/place/Water%E2%80%99s+Edge+Campground/data=!4m2!3m1!1s0x89daf92940481b6d:0x6333b822ee8e05cd
 Marathon Civic Center,,42.4391558,-76.0339778,Google canonical URL + verified,https://www.google.com/maps/place/Marathon+Civic+Center/data=!4m2!3m1!1s0x89da5cfc6fc40001:0x4abb73ef610b84a3
-Town of Cortlandville River Access and Parking,,42.614852,-73.9708125,Google canonical URL,https://www.google.com/maps/place/Town+of+Cortlandville+River+Access+and+Parking/data=!4m2!3m1!1s0x89da6a2f906fe3b9:0xbb4ef2939a116ef5
+Town of Cortlandville River Access and Parking,needs re-lookup: scraper reused coordinate,,,Google canonical URL,https://www.google.com/maps/place/Town+of+Cortlandville+River+Access+and+Parking/data=!4m2!3m1!1s0x89da6a2f906fe3b9:0xbb4ef2939a116ef5
 Yaman Park,the best water level is between 3.5 ft and 5 ft,42.6096461,-76.1590194,Google canonical URL + verified,https://www.google.com/maps/place/Yaman+Park/data=!4m2!3m1!1s0x89da6b73bdde67cd:0x4f4c7f7feaedf55b
 Seven Valleys New Tech Academy,,42.5996874,-76.1594159,Google canonical URL + verified,https://www.google.com/maps/place/Seven+Valleys+New+Tech+Academy/data=!4m2!3m1!1s0x89c2c882a835d027:0x4489c5e7ea1e13f5
 Andrew R. Fuller Park,"Over 7 mph, have a cover with a proboat",42.7600689,-76.2679614,Google canonical URL + verified,https://www.google.com/maps/place/Andrew+R.+Fuller+Park/data=!4m2!3m1!1s0x89da11d9d3a2cd0f:0x23f114633b377a09
@@ -202,11 +201,11 @@ High Tor West River Unit WMA,,42.6511317,-77.3398734,Google canonical URL + veri
 "30°23'10.5""N 83°10'00.7""W",,30.386254,-83.166867,Direct KML URL,"https://www.google.com/maps/search/30.386254,-83.166867"
 Dropped pin,,44.2055601,-74.3250941,Direct KML URL,"https://www.google.com/maps/search/44.2055601,-74.3250941"
 Dropped pin,,42.8305165,-73.9896118,Direct KML URL,"https://www.google.com/maps/search/42.8305165,-73.9896118"
-Pine barrens," ""Good in higer water"," and in a C1""",39.6602586,-74.5254574,Direct KML URL,"https://www.google.com/maps/search/39.6602586,-74.5254574"
-DeRuyter Lake," ""$3 fee...""", 42.8010, -75.8872, hand inserted," ""https://www.google.com/maps/place/42%C2%B048'03.3%22N+75%C2%B053'13.8%22W/@42.8009149","-75.8884349"""
-Otselic river," ""Probably only good in high water""", 42.582583, -75.864972, hand inserted," ""https://www.google.com/maps/place/42%C2%B034'57.3%22N+75%C2%B051'53.9%22W/@42.5824161",-75.8650743,"260m"""
-A park Chittenango river," ""Scout. Probably a high water only river""", 42.441957, -75.596377, hand added," ""https://www.google.com/maps/place/42%C2%B026'31.3%22N+75%C2%B035'47.1%22W/@42.4420288",-75.5970604,"222m"""
-Otselic river," ""scouting needed""", 42.598389, -75.840667, added by hand," ""https://www.google.com/maps/place/42%C2%B035'54.2%22N+75%C2%B050'26.4%22W/@42.5983889",-75.8406667,"17z/data=!3m1!4b1!4m4!3m3!8m2!3d42.5983889!4d-75.8406667"""
+Pine barrens,"Good in higer water, and in a C1",39.6602586,-74.5254574,Direct KML URL,"https://www.google.com/maps/search/39.6602586,-74.5254574"
+DeRuyter Lake,$3 fee...,42.8010,-75.8872,hand added,"https://www.google.com/maps/place/42%C2%B048'03.3%22N+75%C2%B053'13.8%22W/@42.8009149,-75.8884349"
+Otselic river,Probably only good in high water,42.582583,-75.864972,hand added,"https://www.google.com/maps/place/42%C2%B034'57.3%22N+75%C2%B051'53.9%22W/@42.5824161,-75.8650743,260m"
+A park Chittenango river,Scout. Probably a high water only river,42.441957,-75.596377,hand added,"https://www.google.com/maps/place/42%C2%B026'31.3%22N+75%C2%B035'47.1%22W/@42.4420288,-75.5970604,222m"
+Otselic river,scouting needed,42.598389,-75.840667,hand added,"https://www.google.com/maps/place/42%C2%B035'54.2%22N+75%C2%B050'26.4%22W/@42.5983889,-75.8406667,17z/data=!3m1!4b1!4m4!3m3!8m2!3d42.5983889!4d-75.8406667"
 Tully Lake Boat Launch,"Carry-in hand launch, parking for about 15 cars. 2099 Friendly Shores Rd, Tully NY. About 6 miles around if you hug the shoreline (5.9 mi shoreline, 234 acres, 1.7 mi long, per NY DEC). Motors up to 7.5 hp allowed. Flat lake, no river gauge.",42.7726782,-76.133537,hand added,"https://www.google.com/maps/search/42.7726782,-76.133537"
 "42°42'31.5""N 76°09'06.0""W",,42.708742,-76.151658,hand added,"https://www.google.com/maps/search/42.708742,-76.151658"
 "Owasco Inlet, Moravia (Route 38)",Only good in high water. Don't know what level it needs.,42.716499,-76.436758,hand added,"https://www.google.com/maps/search/42.716499,-76.436758"
