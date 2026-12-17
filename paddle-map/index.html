@@ -202,7 +202,7 @@ function loadPortages(){if(PORT||portTry>Date.now())return;portTry=Date.now()+60
 const wy=la=>{const s=Math.sin(la*Math.PI/180);return (0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*256};
 
 // ---------- settings
-const S=Object.assign({minD:15,okD:30,goodD:50.8,gauge:true,showRoads:true,showLaunch:true,showHand:true,showFish:true,showPins:true,showGauges:true,farPins:false,small:true,blend:true,base:'terrain',nysYear:'Latest',riverOp:1,lakeOp:1,reliefB:1.8,wind:false,showRaces:true},store.get('settings',{}));
+const S=Object.assign({minD:15,okD:30,goodD:50.8,gauge:true,showRoads:true,showLaunch:true,showHand:true,showFish:true,showPins:true,showGauges:true,farPins:false,small:true,blend:true,base:'terrain',nysYear:'Latest',riverOp:1,lakeOp:1,reliefB:1.8,wind:false,showRaces:false},store.get('settings',{}));
 // Dec 15: new defaults for everyone once: light terrain background and 20 in for green (was relief and 2 ft)
 if((S.sv||0)<2){if(S.base==='relief')S.base='terrain';if(Math.abs(S.goodD-60)<0.5)S.goodD=50.8;S.sv=2;store.set('settings',S)}
 if(!(S.okD>S.minD&&S.okD<S.goodD))S.okD=Math.min(Math.max(30,S.minD+5),S.goodD-5);
@@ -1115,6 +1115,7 @@ $('#fpins').onchange=async e=>{const f=e.target.files[0];if(!f)return;const rows
 const hav=(a,b)=>{const R=6371,dl=(b[0]-a[0])*Math.PI/180,dn=(b[1]-a[1])*Math.PI/180,x=Math.sin(dl/2)**2+Math.cos(a[0]*Math.PI/180)*Math.cos(b[0]*Math.PI/180)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
 
 
+S.showRaces=false;let RACE_KEEP=false;
 const onId=(id,ev,fn)=>{const e=document.getElementById(id);if(e)e[ev]=fn};
 const MONF=['January','February','March','April','May','June','July','August','September','October','November','December'];
 // ---------- canoe races (data/races.json, made by pipeline/build/races.py from each race's own page and the NYPRA and NECKRA calendars)
@@ -1135,7 +1136,7 @@ map.on('zoomend',syncRaces);
 async function loadRaces(){try{const r=await fetch('data/races.json');if(!r.ok)return;const j=await r.json();RACES=j.races||[];RACES.built=j.built;drawRaces();syncRaces();if(!detail&&tab==='now')render()}catch(e){}}
 function raceBounds(r){const ll=[];for(const st of r.stages)for(const lg of st.legs)ll.push(...lg.c);for(const p of r.pts)ll.push([p.la,p.lo]);return L.latLngBounds(ll)}
 function fitRace(r){const b=raceBounds(r);if(b.getNorthEast().equals(b.getSouthWest()))map.setView(b.getCenter(),Math.max(map.getZoom(),12));else map.fitBounds(b,{padding:[50,50],maxZoom:13})}
-function openRace(r){sel=null;redraw();if(!S.showRaces){S.showRaces=true;saveS();syncRaces()}
+function openRace(r){sel=null;redraw();if(!S.showRaces){S.showRaces=true;syncRaces()}
  const lines=r.stages.some(s=>s.legs.length),past=racePast(r);
  detail=()=>`<button class="back" id="bback">‹ Back</button><div class="kick">Canoe race${r.kind?' · '+esc(r.kind):''}</div><h2>${esc(r.name)}</h2>
  <div class="facts"><div><span>When</span><b>${esc(r.when)}</b></div>${r.dist?`<div><span>Distance</span><b>${esc(r.dist)}</b></div>`:''}${r.waters?`<div><span>Water</span><b>${esc(r.waters)}</b></div>`:''}</div>
@@ -1146,18 +1147,18 @@ function openRace(r){sel=null;redraw();if(!S.showRaces){S.showRaces=true;saveS()
  `<div class="mute">${r.stages.length?'Only the day starts and finishes are marked, because the course crosses lakes.':'Only the start area is marked: the course is a loop or out and back, or the race doesn\'t publish its line.'}</div>`}
  <div class="btns"><a class="btn pri" href="${esc(r.url)}" target="_blank" rel="noopener">Race page</a>${r.src&&r.src!==r.url?`<a class="btn" href="${esc(r.src)}" target="_blank" rel="noopener">Calendar listing</a>`:''}</div>
  <div class="btns"><button class="btn" id="rfit">Show the course</button><button class="btn" id="rall">All races</button><button class="btn" id="rlink">Copy link</button></div>`;
- detail.race=r;detail.form=()=>{onId('rfit','onclick',()=>fitRace(r));onId('rall','onclick',openRaceList);onId('rlink','onclick',()=>copyLink({race:r.id}));
+ detail.race=r;detail.form=()=>{const bb=document.getElementById('bback');if(bb)bb.addEventListener('click',()=>{if(!RACE_KEEP){S.showRaces=false;syncRaces()}});onId('rfit','onclick',()=>fitRace(r));onId('rall','onclick',openRaceList);onId('rlink','onclick',()=>copyLink({race:r.id}));
   body.querySelectorAll('[data-rst]').forEach(b=>b.onclick=()=>{const s=r.stages[+b.dataset.rst];const ll=s.legs.flatMap(l=>l.c);if(ll.length)map.fitBounds(L.latLngBounds(ll),{padding:[50,50],maxZoom:13})})};
  render();openSheet()}
-function openRaceList(){sel=null;redraw();if(!S.showRaces){S.showRaces=true;saveS();syncRaces()}
+function openRaceList(){sel=null;redraw();if(!S.showRaces){S.showRaces=true;syncRaces()}
  const md=r=>r.start.slice(5),list=RACES.slice().sort((a,b)=>md(a).localeCompare(md(b))||a.name.localeCompare(b.name));
  const mon=[...new Set(list.map(r=>+r.start.slice(5,7)))];
  detail=()=>`<button class="back" id="bback">‹ Back</button><h2>Canoe and kayak races · ${RACES.length}</h2>
  <div class="mute">Marathon and downriver races on this map, in calendar order. Most 2027 dates aren't posted yet, so these are the 2026 dates unless a race says otherwise. Tap one for its course and its page.</div>
- <label class="ck"><input type="checkbox" id="crace" ${S.showRaces?'checked':''}>Show races on the map (pink lines and flags)</label>
+ <label class="ck"><input type="checkbox" id="crace" ${RACE_KEEP?'checked':''}>Keep races on the map after I close this list</label>
  ${mon.map(m=>`<h3>${MONF[m-1]}</h3><div class="list">${list.filter(r=>+r.start.slice(5,7)===m).map(r=>`<button class="it" data-race="${esc(r.id)}"><div class="n"><span>${esc(r.name)}</span><em>${esc(raceDay(r))}${r.confirmed?'':racePast(r)?' (2026)':''}</em></div><div class="t">${esc(r.waters||'')}${r.dist?' · '+esc(r.dist):''}</div></button>`).join('')}</div>`).join('')}`;
- detail.form=()=>{body.querySelectorAll('[data-race]').forEach(b=>b.onclick=()=>{const r=RACES.find(x=>x.id===b.dataset.race);fitRace(r);openRace(r)});
-  onId('crace','onchange',e=>{S.showRaces=e.target.checked;saveS();syncRaces()})};
+ detail.form=()=>{const bb=document.getElementById('bback');if(bb)bb.addEventListener('click',()=>{if(!RACE_KEEP){S.showRaces=false;syncRaces()}});body.querySelectorAll('[data-race]').forEach(b=>b.onclick=()=>{const r=RACES.find(x=>x.id===b.dataset.race);fitRace(r);openRace(r)});
+  onId('crace','onchange',e=>{RACE_KEEP=e.target.checked})};
  render();openSheet()}
 
 // ---------- links that open the map at a place, a gauge or a race: ?lat=42.6&lon=-76.18&z=12, ?gauge=01234567, ?race=classique
