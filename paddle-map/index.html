@@ -1126,12 +1126,12 @@ const racePast=r=>(r.end||r.start)<today();
 function drawRaces(){gRaces.clearLayers();gRaceM.clearLayers();
  for(const r of RACES){const open=()=>openRace(r);
   for(const st of r.stages)for(const lg of st.legs){const dash=lg.t==='w'?null:'6 7';
-   L.polyline(lg.c,{pane:'race',color:'#05100c',weight:7,opacity:.85,bubblingMouseEvents:false,smoothFactor:1.5}).onId('click',open).addTo(gRaces);
-   L.polyline(lg.c,{pane:'race',color:RACE_C,weight:3.6,dashArray:dash,opacity:1,bubblingMouseEvents:false,smoothFactor:1.5}).bindTooltip(esc(r.name)+' · '+esc(raceDay(r))).onId('click',open).addTo(gRaces)}
+   L.polyline(lg.c,{pane:'race',color:'#05100c',weight:7,opacity:.85,bubblingMouseEvents:false,smoothFactor:1.5}).on('click',open).addTo(gRaces);
+   L.polyline(lg.c,{pane:'race',color:RACE_C,weight:3.6,dashArray:dash,opacity:1,bubblingMouseEvents:false,smoothFactor:1.5}).bindTooltip(esc(r.name)+' · '+esc(raceDay(r))).on('click',open).addTo(gRaces)}
   const seen=new Set();for(const p of r.pts){const k=p.la.toFixed(3)+','+p.lo.toFixed(3);if(seen.has(k)||p.t==='carry')continue;seen.add(k);
-   L.marker([p.la,p.lo],{icon:raceIcon(p.t),pane:'pts',keyboard:false}).bindTooltip(esc(r.name)+' · '+esc(raceDay(r))+(p.t==='finish'?' · finish':'')).onId('click',open).addTo(gRaceM)}}}
+   L.marker([p.la,p.lo],{icon:raceIcon(p.t),pane:'pts',keyboard:false}).bindTooltip(esc(r.name)+' · '+esc(raceDay(r))+(p.t==='finish'?' · finish':'')).on('click',open).addTo(gRaceM)}}}
 function syncRaces(){const on=S.showRaces&&RACES.length;on?gRaces.addTo(map):gRaces.remove();on&&map.getZoom()>=RACE_Z?gRaceM.addTo(map):gRaceM.remove()}
-map.onId('zoomend',syncRaces);
+map.on('zoomend',syncRaces);
 async function loadRaces(){try{const r=await fetch('data/races.json');if(!r.ok)return;const j=await r.json();RACES=j.races||[];RACES.built=j.built;drawRaces();syncRaces();if(!detail&&tab==='now')render()}catch(e){}}
 function raceBounds(r){const ll=[];for(const st of r.stages)for(const lg of st.legs)ll.push(...lg.c);for(const p of r.pts)ll.push([p.la,p.lo]);return L.latLngBounds(ll)}
 function fitRace(r){const b=raceBounds(r);if(b.getNorthEast().equals(b.getSouthWest()))map.setView(b.getCenter(),Math.max(map.getZoom(),12));else map.fitBounds(b,{padding:[50,50],maxZoom:13})}
