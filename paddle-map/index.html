@@ -189,6 +189,8 @@ const usgs=s=>`https://waterdata.usgs.gov/monitoring-location/${encodeURICompone
 const gUrl=g=>g.src==='CEHQ'?`https://cehq.gouv.qc.ca/suivihydro/graphique.asp?NoStation=${encodeURIComponent(g.cehq)}`:g.src==='ECCC'?`https://wateroffice.ec.gc.ca/report/${g.rt?'real_time':'historical'}_e.html?stn=${encodeURIComponent(g.eccc)}`:usgs(g.site);
 const gKind=g=>g.src==='CEHQ'?'Quebec (CEHQ) river gauge '+g.cehq:g.src==='ECCC'?'Environment Canada river gauge '+g.eccc:'USGS stream gauge '+g.site;
 const gName=g=>g.src?g.name:title(g.name);
+// gauges with a graph on canoejunk.com (each graph there links here with ?gauge=SITE)
+const CJ={'01509000':'https://canoejunk.com/#tioughnioga','04235299':'https://canoejunk.com/#owasco-inlet','01500500':'https://canoejunk.com/where-should-i-paddle-today.html#unadilla'};
 const isQ=p=>p.fid<0;  // Quebec pieces carry negative ids
 const NEHU=/^010[1-9]|^0110000[1-47]|^0415040[235]|^04150500/;  // New England watersheds (no New York aerial photos there)
 const inNY=p=>!isQ(p)&&!(D.meta.hu8[p.h]&&NEHU.test(D.meta.hu8[p.h][0]));
@@ -1040,7 +1042,7 @@ function openGauge(gi){const g=gauges[gi],f=gfac[gi];sel=null;redraw();
  <div class="facts"><div><span>Gauge read</span><b>${fmtQ(g.qobs)}</b></div><div><span>Model said</span><b>${fmtQ(g.qmodel)}</b></div>
  <div><span>Drainage</span><b>${Math.round(g.da).toLocaleString()} km²</b></div><div><span>Correction used</span><b>${f?'×'+f.toFixed(2)+' flow':'none'}</b></div></div>
  <div class="mute">${g.tobs?'Reading from '+esc(new Date(g.tobs).toLocaleString())+'. ':''}River pieces on the same river within a factor of 3 in drainage area use this correction.${g.src&&g.qobs==null?' This gauge has no live reading, so it only helps through its 2004–2022 records.':''}</div>
- <div class="btns"><a class="btn pri" href="${gUrl(g)}" target="_blank" rel="noopener">${g.src==='ECCC'&&!g.rt?'Gauge records':'Live gauge page'}</a></div>`;
+ <div class="btns"><a class="btn pri" href="${gUrl(g)}" target="_blank" rel="noopener">${g.src==='ECCC'&&!g.rt?'Gauge records':'Live gauge page'}</a>${CJ[g.site]?`<a class="btn" href="${CJ[g.site]}" target="_blank" rel="noopener">canoejunk.com graph</a>`:''}</div>`;
  render();openSheet()}
 function lakeWind(k){if(!W.d){if(lakeWind.done)return '';if(!lakeWind.asked){lakeWind.asked=1;Promise.resolve(loadWind()).catch(()=>{}).then(()=>{lakeWind.done=1;if(detail&&detail.lake===k)openLake(k)})}return '<div class="mute">Loading wind…</div>'}
  const w=windAt(k.lo,k.la,W.ti);if(!w)return '';const sp=Math.hypot(w.u,w.v);
