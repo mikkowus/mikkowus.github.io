@@ -204,7 +204,7 @@ function loadPortages(){if(PORT||portTry>Date.now())return;portTry=Date.now()+60
 const wy=la=>{const s=Math.sin(la*Math.PI/180);return (0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*256};
 
 // ---------- settings
-const S=Object.assign({minD:15,okD:30,goodD:50.8,gauge:true,showRoads:true,showLaunch:true,showHand:true,showFish:true,showPins:true,showGauges:true,farPins:false,small:true,blend:true,base:'terrain',nysYear:'Latest',riverOp:1,lakeOp:1,reliefB:1.8,wind:false,showRaces:false},store.get('settings',{}));
+const S=Object.assign({minD:15,okD:30,goodD:50.8,gauge:true,showRoads:true,showLaunch:true,showHand:true,showFish:true,showPins:true,showGauges:true,farPins:false,small:true,blend:true,base:'terrain',nysYear:'Latest',riverOp:1,lakeOp:1,reliefB:1.8,wind:false,showRaces:false,rocks:true},store.get('settings',{}));
 // Dec 15: new defaults for everyone once: light terrain background and 20 in for green (was relief and 2 ft)
 if((S.sv||0)<2){if(S.base==='relief')S.base='terrain';if(Math.abs(S.goodD-60)<0.5)S.goodD=50.8;S.sv=2;store.set('settings',S)}
 if(!(S.okD>S.minD&&S.okD<S.goodD))S.okD=Math.min(Math.max(30,S.minD+5),S.goodD-5);
@@ -562,8 +562,28 @@ const redraw=()=>can._c&&can.reset();
 const gf=i=>{const p=P[i];return S.gauge&&p.gauge>=0&&gfac[p.gauge]?gfac[p.gauge]:1};
 const qAt=(i,t)=>{const r=Q[P[i].fi];const v=r?r[t]:null;return v==null?null:v*gf(i)};
 const dOfQ=(i,q)=>P[i].kc*Math.pow(Math.max(q,0),P[i].ex)*100;
-const dAt=(i,t)=>{const p=P[i];if(p.canal)return 999;const q=qAt(i,t);return q==null?NaN:dOfQ(i,q)};
+const dAt=(i,t)=>{const p=P[i];if(p.canal)return 999;const q=qAt(i,t);return q==null?NaN:dOfQ(i,q)-rockCut(i)};// depth that counts, after the rocky-bed allowance
 const hiAt=(i,t)=>{const q=qAt(i,t);return q!=null&&P[i].qbf>0&&q>P[i].qbf};
+// ---------- riverbed and fallen trees (first guess; trip reports will tune it)
+// D: biggest stone the river moves at bankfull (Shields), from bankfull depth and slope.
+// geo: USGS glacial deposit under the piece (0 = not mapped: outside the glaciated US, or Canada).
+const GEO=['','glacial till','clayey glacial till','bedrock','glacial sand and gravel (kames, eskers)','glacial outwash sand and gravel','river sand and gravel','old lake bed','old sea bed','swamp or peat','wind-blown sand','slope debris','weathered rock','frost-moved debris','water','fill'];
+const SUPPLY=[-1,1,0.6,0.8,0.5,0.3,0.3,0.15,0.15,0.05,0.05,0.8,0.6,0.6,0.3,0.3];
+const ROCK_ALLOW=[0,5.1,10.2];// cm added before a stretch counts as deep enough: some rocks 2 in, rock garden 4 in
+function bedOf(i){const p=P[i];if(p._b)return p._b;
+ const k=p.k>0?p.k:1,hbf=p.qbf>0?(p.kc/k)*Math.pow(p.qbf,p.ex):0,s=Math.max(p.seff,0.01)/1000;
+ const Dmm=1000*hbf*s/(1.65*0.06);
+ const bed=Dmm<2?'sand or silt':Dmm<16?'fine gravel':Dmm<64?'gravel':Dmm<256?'cobbles':'boulders and ledges';
+ const fD=Dmm<2?0.3:Dmm<16?0.8:Dmm<128?1:Dmm<320?0.85:0.45;// big stones the river can't move stay put; very strong rivers leave only big boulders with pools
+ const sup=(p.geo>0?SUPPLY[p.geo]:p.seff>1?0.5:p.seff>0.5?0.3:0.15)*(p.da>1000?0.6:p.da>400?0.8:1);// no glacial map: flat ground is mostly sand; big rivers build their own gravel floodplains
+ let sc=sup*fD;if(Dmm>=64&&Dmm<256)sc=Math.max(sc,0.5);
+ const rock=p.canal?0:sc>=0.7?2:sc>=0.4?1:0;
+ const w=2.7*Math.pow(Math.max(p.da,1),0.352),om=p.qbf>0?9810*p.qbf*s/w:0;
+ let tr=w<12?(om<60?2:1):w<25?(om<40?1:0):0;
+ if(p.geo===9||(p.geo===0&&p.seff<0.3&&!isQ(p)))tr=Math.max(tr,w<25?2:w<60?1:0);// swampy, slow ground: wood piles up
+ if(p.canal||p.da>3000)tr=0;
+ return p._b={D:Dmm,bed,rock,trees:tr,w,om}}
+const rockCut=i=>S.rocks&&!P[i].canal?ROCK_ALLOW[bedOf(i).rock]:0;
 function applyStep(){
  const t=steps[step];
  for(let i=0;i<N;i++){const p=P[i];
@@ -724,6 +744,7 @@ function renderNow(){
  <h3>Show</h3>
  <label class="ck"><input type="checkbox" id="cgauge" ${S.gauge?'checked':''}>Correct the model with today's gauge readings</label>
  <label class="ck"><input type="checkbox" id="cblend" ${S.blend?'checked':''}>Red tint where shallow spots cluster</label>
+ <label class="ck"><input type="checkbox" id="crocks" ${S.rocks?'checked':''}>Count rocky beds (2 to 4 in more needed where mid-size rocks are likely)</label>
  <label class="ck"><input type="checkbox" id="csmall" ${S.small?'checked':''}>Small creeks (under 25 km² drainage)</label>
  <label class="ck"><input type="checkbox" id="claunch" ${S.showLaunch?'checked':''}><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#00f5d4;border:2px solid #04201b;margin-right:4px;vertical-align:-1px"></span>Boat ramps (${launches.filter(l=>l.ty==='ramp').length})</label>
  <label class="ck"><input type="checkbox" id="chand" ${S.showHand?'checked':''}><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#04201b;border:2px solid #00f5d4;margin-right:4px;vertical-align:-1px"></span>Hand launches for canoes and kayaks (${launches.filter(l=>l.ty==='hand').length}), from zoom 9</label>
@@ -788,7 +809,7 @@ function renderMine(){
  <div class="btns"><button class="btn pri" id="bgpx">Load GPX</button></div>
  <div class="list">${tracks.map((t,i)=>`<button class="it" data-tr="${i}"><div class="n"><span>${esc(t.name)}</span><em>${km(t.km)} km</em></div><div class="t">${esc(t.date||'')} · ${t.onRiver!=null?km(t.onRiver)+' km on mapped rivers':''}</div></button>`).join('')}</div>
  <h3>Trip reports · ${reports.length}</h3>
- <div class="list">${reports.slice().reverse().map(r=>`<button class="it" data-rep="${r.id}"><div class="n"><span>${esc(r.where||'Report')}</span><em style="color:${RATE[r.rate]?.c}">${esc(RATE[r.rate]?.l||'')}</em></div><div class="t">${esc(r.date)}${r.felt?` · felt like ${esc(r.felt)} in`:''}${r.note?' · '+esc(r.note):''}</div></button>`).join('')||'<p class="mute">Click a river and use "Log a trip report" after a paddle.</p>'}</div>
+ <div class="list">${reports.slice().reverse().map(r=>`<button class="it" data-rep="${r.id}"><div class="n"><span>${esc(r.where||'Report')}</span><em style="color:${RATE[r.rate]?.c}">${esc(RATE[r.rate]?.l||'')}</em></div><div class="t">${esc(r.date)}${r.felt?` · felt like ${esc(r.felt)} in`:''}${repExtra(r)}${r.note?' · '+esc(r.note):''}</div></button>`).join('')||'<p class="mute">Click a river and use "Log a trip report" after a paddle.</p>'}</div>
  <h3>To scout · ${scout.length}</h3>
  <div class="list">${dedupe(scout).map(s=>`<button class="it" data-mk="${esc(s.key)}"><div class="n"><span>${esc(s.name||'Unnamed stream')}</span><em>${s.len!=null?km(s.len)+' km':''}</em></div></button>`).join('')||'<p class="mute">Mark a stretch "to scout" from its card.</p>'}</div>
  <h3>Back up or move to another device</h3>
@@ -893,6 +914,10 @@ function renderHow(){
 }
 
 // ---------- detail cards
+const ROCKS={none:'No rocks to dodge',big:'Scattered big rocks',dense:'Dense mid-size rocks'},TREES={none:'No fallen trees',some:'Some to dodge',blocked:'Blocked, had to carry'};
+const repExtra=r=>`${r.rocks&&ROCKS[r.rocks]?' · '+esc(ROCKS[r.rocks].toLowerCase()):''}${r.trees&&TREES[r.trees]?' · trees: '+esc(TREES[r.trees].toLowerCase()):''}`;
+const rtSel=(id1,id2)=>`<label>Rocks (optional)<select id="${id1}"><option value="">Not sure</option>${Object.entries(ROCKS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
+  <label>Fallen trees (optional)<select id="${id2}"><option value="">Not sure</option>${Object.entries(TREES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>`;
 const RATE={great:{l:'Great',c:'#2ee59d'},fine:{l:'Fine, a few scrapes',c:'#ffe14a'},shallow:{l:'Too shallow',c:'#ff3b5c'},high:{l:'Too high or pushy',c:'#7fd7ff'},blocked:{l:'Blocked (wood, dam)',c:'#ff8616'}};
 function sparkSvg(i){
  const p=P[i],w=360,h=96,pad=18,vals=steps.map(t=>{const d=dAt(i,t);return isFinite(d)?d:0});
@@ -918,7 +943,7 @@ function photoHtml(i){const ph=PH[i],p=P[i],g=p.gauge>=0?gauges[p.gauge]:null;
  if(!ph.rows.length)return '<div class="mute">No New York photo flights cover this spot.</div>';
  const ratio=g&&g.qmodel>0&&p.qnow>0?p.qnow/g.qmodel:null;
  return `<div class="list">${ph.rows.map(r=>{let lvl='';
-  if(r.g){const dd=ratio?dOfQ(i,r.g.med*ratio):null;lvl=`gauge ran ${fmtQ(r.g.min)} to ${fmtQ(r.g.max)} that month (middle ${fmtQ(r.g.med)})${dd!=null?`, so about <b>${fmtIn(dd)}</b> at the shallow spots here (now ${fmtIn(depth[i])})`:''}`}
+  if(r.g){const dd=ratio?dOfQ(i,r.g.med*ratio)-rockCut(i):null;lvl=`gauge ran ${fmtQ(r.g.min)} to ${fmtQ(r.g.max)} that month (middle ${fmtQ(r.g.med)})${dd!=null?`, so about <b>${fmtIn(dd)}</b> at the shallow spots here (now ${fmtIn(depth[i])})`:''}`}
   else if(g&&r.months)lvl='no gauge record for that month';
   return `<div class="it" style="display:flex;gap:8px;align-items:center"><div style="flex:1"><div class="n"><span>${esc(r.date)}</span><em>${esc(r.res||'')}</em></div><div class="t">${lvl||esc(r.film||'')}</div></div>${r.svc?`<button class="btn" data-photo="${r.svc}">View</button>`:''}</div>`}).join('')}</div>
  ${g?'':'<div class="mute">No gauge on this river, so the photo flights are listed without river levels.</div>'}`}
@@ -958,8 +983,9 @@ function openStretch(k,piece){
   <div><span>Rapids mapped</span><b>${a.rap}</b></div>`:''}
  </div>
  <h3>Where you clicked</h3>
- <div class="big" style="color:${PAL[cls[piece]][0]}">${p.canal?'Deep':fmtIn(d)}</div>
+ <div class="big" style="color:${PAL[cls[piece]][0]}">${p.canal?'Deep':fmtIn(d)}</div>${rockCut(piece)&&isFinite(d)?`<div class="mute">That takes off ${Math.round(rockCut(piece)/2.54)} in for rocks. The flow model alone says ${fmtIn(d+rockCut(piece))}.</div>`:''}
  <div class="mute">${p.canal?'Treated as always deep enough.':'Estimated depth at the shallow spots · flow about '+fmtQ(p.qnow*(S.gauge&&g&&gfac[p.gauge]?gfac[p.gauge]:1))+' · river slope about '+p.seff.toFixed(1)+' m/km'}${hiAt(piece,steps[step])?' · <b style="color:var(--high)">above bankfull</b>':''}</div>
+ ${p.canal?'':bedHtml(s,piece)}
  ${W.d&&windText(p.lo,p.la)?`<div class="mute">Wind ${step===0?'now':'then'}: ${windText(p.lo,p.la)}</div>`:''}
  ${p.canal?'':`<h3>Next 10 days</h3>${isQ(p)?'<div class="mute">Canada has no river flow forecast, so only today\'s estimate is shown here.</div>':sparkSvg(piece)}
  <h3>Share of days deep enough, by month (${esc(D.meta.years)})</h3>
@@ -977,11 +1003,12 @@ function openStretch(k,piece){
   <button class="btn" id="mscout" aria-pressed="${!!m.scout}">To scout</button>
  </div>
  <h3>Your reports here · ${myReps.length}</h3>
- ${myReps.map(r=>`<div class="rep" style="--c:${RATE[r.rate]?.c}"><b>${esc(RATE[r.rate]?.l)}</b>${r.felt?` · felt like ${esc(r.felt)} in`:''}<div class="t">${esc(r.date)} · model said ${fmtIn(r.model)} that day</div>${r.note?esc(r.note):''}</div>`).join('')}
+ ${myReps.map(r=>`<div class="rep" style="--c:${RATE[r.rate]?.c}"><b>${esc(RATE[r.rate]?.l)}</b>${r.felt?` · felt like ${esc(r.felt)} in`:''}${repExtra(r)}<div class="t">${esc(r.date)} · model said ${fmtIn(r.model)} that day</div>${r.note?esc(r.note):''}</div>`).join('')}
  <form class="form" id="frep"><b>Log a trip report</b>
   <label>Date<input type="date" id="rdate" value="${today()}" max="${today()}"></label>
   <label>How was it<select id="rrate">${Object.entries(RATE).map(([k,v])=>`<option value="${k}">${v.l}</option>`).join('')}</select></label>
   <label>Shallowest depth you felt, inches (optional)<input type="number" id="rfelt" min="0" max="120"></label>
+  ${rtSel('rrocks','rtrees')}
   <label>Notes<textarea id="rnote" rows="2" placeholder="Strainers, launch notes, where it got scrapy"></textarea></label>
   <button class="btn pri" type="submit">Save report</button></form>`;
  render();
@@ -989,11 +1016,22 @@ function openStretch(k,piece){
  $('#mpad').onclick=()=>{const m=marks[s.key]||(marks[s.key]={});Object.assign(m,{n:s.name||'',la:+p.la.toFixed(5),lo:+p.lo.toFixed(5)});m.paddle=!m.paddle;store.set('marks',marks);openStretch(k,piece)};
  $('#mscout').onclick=()=>{const m=marks[s.key]||(marks[s.key]={});Object.assign(m,{n:s.name||'',la:+p.la.toFixed(5),lo:+p.lo.toFixed(5)});m.scout=!m.scout;store.set('marks',marks);openStretch(k,piece)};
  $('#frep').onsubmit=e=>{e.preventDefault();
-  const r={id:Date.now().toString(36),date:$('#rdate').value||today(),rate:$('#rrate').value,felt:$('#rfelt').value||'',note:$('#rnote').value.trim(),
-   la:+p.la.toFixed(5),lo:+p.lo.toFixed(5),piece,fid:p.fid,pos:p.pos,key:s.key,where:s.name||'Unnamed stream',model:Math.round(d),modelRun:D.meta.times[0],saved:new Date().toISOString()};
+  const r={id:Date.now().toString(36),date:$('#rdate').value||today(),rate:$('#rrate').value,felt:$('#rfelt').value||'',rocks:$('#rrocks').value,trees:$('#rtrees').value,note:$('#rnote').value.trim(),
+   la:+p.la.toFixed(5),lo:+p.lo.toFixed(5),piece,fid:p.fid,pos:p.pos,key:s.key,where:s.name||'Unnamed stream',model:Math.round(d),rockCut:Math.round(rockCut(piece)),modelRun:D.meta.times[0],saved:new Date().toISOString()};
   reports.push(r);if(store.set('reports',reports))toast('Report saved in this browser');drawReports();openStretch(k,piece)};
  openSheet();
 }
+const ROCKL=['Few rocks likely','Some rocks likely','Rock garden likely'],TREEL=['Fallen trees unlikely','Some fallen trees likely','Fallen trees likely'],RISKC=['var(--deep)','var(--ok)','var(--shal)'];
+function bedHtml(s,i){const b=bedOf(i),p=P[i];let r2=0,t2=0;for(const j of s.ids){const x=bedOf(j);if(x.rock===2)r2++;if(x.trees===2)t2++}const n=s.ids.length;
+ const why=b.rock===2?'Lots of mid-size rocks that are hard to spot and steer around':b.rock===1?(b.D>=64?'Cobble riffles':'Scattered rocks'):'Mostly '+b.bed;
+ const tw=b.trees===2?`Narrow (about ${Math.round(b.w)} m wide at bankfull) and slow, so trees that fall can span it and stay`:b.trees===1?(p.geo===9||p.geo===0&&p.seff<0.3?'Slow, swampy ground where wood piles up':`About ${Math.round(b.w)} m wide, so big trees can still reach across`):'Wide or strong enough to clear most wood';
+ return `<h3>Riverbed and wood</h3>
+ <div class="facts">
+  <div><span>Riverbed</span><b>${esc(b.bed)}</b>${p.geo>0?` on ${esc(GEO[p.geo])}`:''}</div>
+  <div><span style="color:${RISKC[b.rock]}">${ROCKL[b.rock]}</span>${esc(why)}${r2?`<br><b>Rock garden on ${Math.round(100*r2/n)}% of the stretch</b>`:''}</div>
+  <div><span style="color:${RISKC[b.trees]}">${TREEL[b.trees]}</span>${esc(tw)}${t2?`<br><b>Fallen trees likely on ${Math.round(100*t2/n)}% of the stretch</b>`:''}</div>
+ </div>
+ <div class="mute">A first guess from river steepness, size and ${p.geo>0?'the USGS glacial deposit map':'steepness alone (no glacial map here)'}. It can't see trees yet, only whether the channel is narrow and slow enough for them to block it. Your trip reports will tune it.</div>`}
 function nearInfo(la,lo){const i=nearestPiece(la,lo,40);if(i==null)return '';const s=D.stretches[P[i].st];
  return `<h3>Nearest river</h3><button class="it" data-st="${s.k}" data-pc="${i}" style="display:block;width:100%;text-align:left;background:none;border:0;padding:6px 0"><div class="n"><span>${esc(s.name||'Unnamed stream')}</span><em style="color:${PAL[cls[i]][0]}">${P[i].canal?'Deep':fmtIn(depth[i])}</em></div><div class="strip" style="background:${stripCss(s.ids)}"></div></button>`}
 function launchKick(l){if(l.fa){const m=/^(Vermont|New Hampshire)/.exec(l.a);return m?m[1]+' fishing access':'DEC fishing access'}const [lst,who]=l.src.split(' · '),t=LTY[l.ty].l.toLowerCase();
@@ -1068,7 +1106,7 @@ function bind(){
  const on=(id,ev,fn)=>{const e=document.getElementById(id);if(e)e[ev]=fn};
  on('bback','onclick',()=>{detail=null;sel=null;if(dropM){dropM.remove();dropM=null}redraw();render()});
  const ck=(id,key,after)=>on(id,'onchange',e=>{S[key]=e.target.checked;saveS();after&&after()});
- ck('cgauge','gauge',()=>{applyStep();redraw();render()});ck('cblend','blend',()=>{applyStep();redraw()});ck('csmall','small',redraw);ck('croads','showRoads',()=>{redraw();loadMinor()});
+ ck('cgauge','gauge',()=>{applyStep();redraw();render()});ck('cblend','blend',()=>{applyStep();redraw()});ck('crocks','rocks',()=>{applyStep();redraw()});ck('csmall','small',redraw);ck('croads','showRoads',()=>{redraw();loadMinor()});
  ck('claunch','showLaunch',()=>{drawLaunches();syncLayers()});ck('chand','showHand',()=>{drawLaunches();syncLayers()});ck('cfish','showFish',syncLayers);ck('cpins','showPins',syncLayers);ck('cgauges','showGauges',syncLayers);ck('cfar','farPins',syncLayers);
  const num=(id,key)=>on(id,'onchange',e=>{const v=parseFloat(e.target.value);if(!isFinite(v))return;S[key]=Math.round(v*2.54);
   if(key==='minD'){if(S.okD<=S.minD+2)S.okD=S.minD+5;if(S.goodD<=S.okD+2)S.goodD=S.okD+5}
@@ -1290,10 +1328,11 @@ function openTrip(id){const t=tracks.find(x=>x.id===id);if(!t)return;sel=null;if
  <div class="facts"><div><span>Date</span><b>${esc(t.date||'unknown')}</b></div><div><span>Distance</span><b>${km(t.km)} km</b></div>${tripDur(t)?`<div><span>Time</span><b>${tripDur(t)}</b></div>`:''}<div><span>On mapped rivers</span><b>${km(t.onRiver||0)} km</b></div></div>
  <h3>Rivers you followed</h3>
  <div class="list">${(t.st||[]).map((s,k)=>`<button class="it" data-tst="${k}"><div class="n"><span>${esc(s.name)}</span><em>${km(s.km)} km</em></div>${s.model!=null&&t.date===today()?`<div class="t">model says ${fmtIn(s.model)} at the shallow spots today</div>`:''}</button>`).join('')||'<p class="mute">The track didn\'t follow a mapped river (a lake, or rivers outside the map).</p>'}</div>
- ${reps.length?`<h3>Your report for this trip</h3>${reps.slice(0,1).map(r=>`<div class="rep" style="--c:${RATE[r.rate]?.c}"><b>${esc(RATE[r.rate]?.l)}</b>${r.felt?` · felt like ${esc(r.felt)} in`:''}<div class="t">saved on ${reps.length} river${reps.length>1?'s':''}</div>${r.note?esc(r.note):''}</div>`).join('')}`:
+ ${reps.length?`<h3>Your report for this trip</h3>${reps.slice(0,1).map(r=>`<div class="rep" style="--c:${RATE[r.rate]?.c}"><b>${esc(RATE[r.rate]?.l)}</b>${r.felt?` · felt like ${esc(r.felt)} in`:''}${repExtra(r)}<div class="t">saved on ${reps.length} river${reps.length>1?'s':''}</div>${r.note?esc(r.note):''}</div>`).join('')}`:
  (t.st||[]).length?`<form class="form" id="ftrip"><b>How was the depth?</b>
   <div class="btns" role="group" aria-label="How was it">${Object.entries(RATE).map(([k,v])=>`<button type="button" class="btn" data-rate="${k}" aria-pressed="false" style="--c:${v.c}">${esc(v.l)}</button>`).join('')}</div>
   <label>Shallowest depth you felt, inches (optional)<input type="number" id="tfelt" min="0" max="120"></label>
+  ${rtSel('trocks','ttrees')}
   <label>Notes (optional)<textarea id="tnote" rows="2" placeholder="Where it got scrapy, wood, how the launch was"></textarea></label>
   <button class="btn pri" type="submit">Save for ${(t.st||[]).length>1?'these '+(t.st||[]).length+' rivers':'this river'}</button>
   <div class="mute">Saved as a trip report on each river above, so the river cards show what you found next to what the model said.</div></form>`:''}
@@ -1305,8 +1344,8 @@ function openTrip(id){const t=tracks.find(x=>x.id===id);if(!t)return;sel=null;if
   onId('thide','onclick',()=>{t.show=!t.show;store.set('tracks',tracks);redraw();openTrip(t.id)});
   onId('tdel','onclick',()=>{if(!confirm('Remove this trip from this browser? Its reports stay.'))return;tracks.splice(tracks.indexOf(t),1);store.set('tracks',tracks);redraw();detail=null;setTab('mine')});
   const f=$('#ftrip');if(f)f.onsubmit=e=>{e.preventDefault();if(!rate){toast('Pick how it was first');return}
-   const felt=$('#tfelt').value||'',note=$('#tnote').value.trim(),now=new Date().toISOString();
-   t.st.forEach((s,k)=>reports.push({id:Date.now().toString(36)+k,date:t.date||today(),rate,felt,note,la:s.la,lo:s.lo,fid:s.fid,pos:s.pos,key:s.key,where:s.name,model:s.model,modelRun:D.meta.times[0],saved:now,trip:t.id}));
+   const felt=$('#tfelt').value||'',note=$('#tnote').value.trim(),now=new Date().toISOString(),rocks=$('#trocks').value,trees=$('#ttrees').value;
+   t.st.forEach((s,k)=>reports.push({id:Date.now().toString(36)+k,date:t.date||today(),rate,felt,rocks,trees,note,la:s.la,lo:s.lo,fid:s.fid,pos:s.pos,key:s.key,where:s.name,model:s.model,modelRun:D.meta.times[0],saved:now,trip:t.id}));
    if(store.set('reports',reports))toast('Saved on '+t.st.length+' river'+(t.st.length>1?'s':''));drawReports();openTrip(t.id)}};
  render();openSheet()}
 
@@ -1457,7 +1496,7 @@ function addPieces(rows,far){const n0=N,add=rows.length;if(!add)return;const ix=
  for(let k=0;k<add;k++){const i=n0+k,r=rows[k],a=dec[k];XY.set(a,XYN);OFF[i]=XYN;XYN+=a.length;BB.set(bbOf(a),i*4);
   const mid=Math.floor(a.length/4)*2,ll=map.unproject([a[mid],a[mid+1]],0);
   const p={name:r[ix.name],da:r[ix.da],slope:r[ix.slope],k:r[ix.k],qthr:r[ix.qthr],fi:r[ix.fi],kc:r[ix.kc],qbf:r[ix.qbf],p6:r[ix.p6],p12:r[ix.p12],canal:r[ix.canal],gauge:r[ix.gauge],
-   seff:r[ix.seff],qmean:r[ix.qmean],fid:r[ix.fid],lp:r[ix.lp],pos:r[ix.pos],h:ix.h!=null?r[ix.h]:-1,ex:ix.ex!=null?r[ix.ex]:D.meta.expo,la:ll.lat,lo:ll.lng,ap:ix.ftype==null?0:r[ix.ftype]===445?2:r[ix.ftype]===558&&!r[ix.name]?1:0};
+   seff:r[ix.seff],qmean:r[ix.qmean],fid:r[ix.fid],lp:r[ix.lp],pos:r[ix.pos],h:ix.h!=null?r[ix.h]:-1,ex:ix.ex!=null?r[ix.ex]:D.meta.expo,geo:ix.geo!=null&&r[ix.geo]!=null?r[ix.geo]:-1,la:ll.lat,lo:ll.lng,ap:ix.ftype==null?0:r[ix.ftype]===445?2:r[ix.ftype]===558&&!r[ix.name]?1:0};
   const q=Q[p.fi];p.qnow=q&&q[0]!=null?q[0]:null;p.far=far?1:0;P.push(p);
   if(far)continue;let l=lpMap.get(p.lp);if(!l)lpMap.set(p.lp,l=[]);l.push(i);touched.add(p.lp)}
  N=n0+add;OFF[N]=XYN;
