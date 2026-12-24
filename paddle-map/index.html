@@ -96,6 +96,7 @@ select,input[type=text],input[type=date],input[type=number],textarea{background:
 @media (max-width:760px){#windkey{top:var(--toph,90px);bottom:auto;right:8px}}
 .locbtn{width:34px;height:34px;display:flex;align-items:center;justify-content:center;background:#fff;border:0;border-radius:4px;cursor:pointer}.locbtn[aria-busy=true]{opacity:.6}
 .lyrwrap{position:relative}.lyrpop{position:absolute;left:44px;top:0;width:250px;background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:8px 10px;box-shadow:0 4px 18px #0008;font:14px/1.3 Barlow,sans-serif;z-index:1000}.lyrpop[hidden]{display:none}.lyrpop h4{margin:0 0 6px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;opacity:.75}.lyrpop label{display:flex;align-items:center;gap:8px;min-height:34px;cursor:pointer}.lyrpop input{width:18px;height:18px;margin:0}.lyrpop .dot{display:inline-block;width:11px;height:11px;border-radius:50%;flex:none}.lyrpop .sep{border-top:1px solid var(--line);margin:6px 0 2px}.lyrpop .mute{font-size:12px;opacity:.7;margin:2px 0 0}
+.bstack{display:flex;flex-direction:column;background:var(--panel)!important;border:1px solid rgba(255,255,255,.18)!important;border-radius:8px!important;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.35)}.bstack button{width:62px;min-height:30px;padding:4px 3px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--tx);font:600 11.5px/1.1 Barlow,sans-serif;text-align:center}.bstack button:last-child{border-bottom:0}.bstack button[aria-pressed=true]{background:var(--acc);color:#04201b}.bstack button:disabled{opacity:.35}
 .rflag{background:none;border:0}
 .dpin{background:none;border:0}.dpin svg{filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
 .types{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.ty{border:1px solid var(--line);background:#14201c;border-radius:20px;padding:6px 11px;font-size:13.5px;cursor:pointer}.ty.on{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c);color:var(--c)}
@@ -296,7 +297,8 @@ function setBase(k,first){if(!BASES[k])k='relief';
   lay.on('tileerror',()=>{bad++;if(bad>=4&&!ok&&!baseBroken[k]){baseBroken[k]=true;toast(BASES[k].l+" pictures can't load on this page. They work on the hosted site.");setBase('relief');if(!detail&&tab==='now')render()}});
   baseLayer=lay.addTo(map);
   }
- redraw&&redraw()}
+ syncBaseBtns();redraw&&redraw()}
+function syncBaseBtns(){document.querySelectorAll('.bstack [data-qb]').forEach(b=>{b.setAttribute('aria-pressed',S.base===b.dataset.qb);b.disabled=!!baseBroken[b.dataset.qb]})}
 function setRiverOp(){map.getPane('water').style.opacity=S.riverOp}
 function setReliefB(){map.getPane('relief').style.filter=S.reliefB>1.01?`brightness(${S.reliefB})`:''}
 
@@ -390,6 +392,13 @@ const Layers=L.Control.extend({options:{position:'topleft'},onAdd(){const d=L.Do
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!pop.hidden){close();b.focus()}});
  map.on('click',close);return d}});
 new Layers().addTo(map);
+// one-tap background maps, stacked under the layers button
+const QB={terrain:'Terrain',sat:'Satellite',nys:'NY photo',topo:'Topo',osm:'Streets',relief:'Relief'};
+const BaseStack=L.Control.extend({options:{position:'topleft'},onAdd(){const d=L.DomUtil.create('div','leaflet-bar bstack');d.setAttribute('role','group');d.setAttribute('aria-label','Background map');
+ d.innerHTML=Object.keys(BASES).map(k=>`<button type="button" data-qb="${k}" aria-pressed="${S.base===k}">${QB[k]||BASES[k].l}</button>`).join('');
+ L.DomEvent.disableClickPropagation(d);L.DomEvent.disableScrollPropagation(d);
+ d.onclick=e=>{const b=e.target.closest('[data-qb]');if(!b||b.disabled)return;setBase(b.dataset.qb);if(!detail&&tab==='now')render()};return d}});
+new BaseStack().addTo(map);syncBaseBtns();
 const DRIVE=new Map();
 async function driveTo(la,lo){const k=`${ME.la.toFixed(3)},${ME.lo.toFixed(3)}>${la.toFixed(4)},${lo.toFixed(4)}`;if(DRIVE.has(k))return DRIVE.get(k);
  const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${ME.lo},${ME.la};${lo},${la}?overview=false`);if(!r.ok)throw new Error('route');
