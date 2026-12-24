@@ -1031,7 +1031,7 @@ function bedHtml(s,i){const b=bedOf(i),p=P[i];let r2=0,t2=0;for(const j of s.ids
   <div><span style="color:${RISKC[b.rock]}">${ROCKL[b.rock]}</span>${esc(why)}${r2?`<br><b>Rock garden on ${Math.round(100*r2/n)}% of the stretch</b>`:''}</div>
   <div><span style="color:${RISKC[b.trees]}">${TREEL[b.trees]}</span>${esc(tw)}${t2?`<br><b>Fallen trees likely on ${Math.round(100*t2/n)}% of the stretch</b>`:''}</div>
  </div>
- <div class="mute">A first guess from river steepness, size and ${p.geo>0?'the USGS glacial deposit map':'steepness alone (no glacial map here)'}. It can't see trees yet, only whether the channel is narrow and slow enough for them to block it. Your trip reports will tune it.</div>`}
+ <div class="mute">A first guess from river steepness and size${p.geo>0?', plus the USGS glacial deposit map':' (no glacial map here)'}. It can't see trees yet, only whether the channel is narrow and slow enough for them to block it. Your trip reports will tune it.</div>`}
 function nearInfo(la,lo){const i=nearestPiece(la,lo,40);if(i==null)return '';const s=D.stretches[P[i].st];
  return `<h3>Nearest river</h3><button class="it" data-st="${s.k}" data-pc="${i}" style="display:block;width:100%;text-align:left;background:none;border:0;padding:6px 0"><div class="n"><span>${esc(s.name||'Unnamed stream')}</span><em style="color:${PAL[cls[i]][0]}">${P[i].canal?'Deep':fmtIn(depth[i])}</em></div><div class="strip" style="background:${stripCss(s.ids)}"></div></button>`}
 function launchKick(l){if(l.fa){const m=/^(Vermont|New Hampshire)/.exec(l.a);return m?m[1]+' fishing access':'DEC fishing access'}const [lst,who]=l.src.split(' · '),t=LTY[l.ty].l.toLowerCase();
